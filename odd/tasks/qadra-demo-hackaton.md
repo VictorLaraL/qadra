@@ -188,5 +188,7 @@ superficies disjuntas para paralelizar.
     ni monto). Se corrigieron compactando en vez de esconder y se verificaron con medición propia, no con una tercera
     ronda (impeccable pide máximo dos): 1280×600 sin desbordes, guía y renglón visibles, oficina a 590/600 (10 px de
     margen, el revisor pedía 16), QR de 164 px solo en ese nivel. Celular 390×844 medido: misma secuencia, sin saltos.
+- **L19 (2026-12-04):** "Sí, pasar a main". `main` avanza directo (sin commit de fusión) hasta `feat/demo-hackaton`
+  con la licencia y las correcciones de la landing.
 - **L16 (2026-11-25):** "Sí, pasar a main". `main` avanza directo (sin commit de fusión) hasta `feat/demo-hackaton`,
   igual que en Sin Morralla: quien abre el repositorio ve la demo completa.
