@@ -27,8 +27,8 @@ Rama: `feat/demo-hackaton` · Entrega: igual que la demo (`main` avanza solo si 
 | ID | Specs | Ruta | Estado | Commit / evidencia |
 |---|---|---|---|---|
 | T1 | S1, S2, S3 | inline | hecho | RED: `montoARegistrar` inexistente (3) y cobros/QR fijo (5); GREEN 112/112 unitarias, 33/33 e2e, `tsc` limpio. Ajustadas con motivo: el cuadre ahora espera el centavo real, `/api/estado` dice `cobroDemoCentavos`, se quitó la prueba del tope |
-| T2 | S2 | inline | pendiente | |
-| T3 | S2, S3 | inline | pendiente | |
+| T2 | S2 | inline | hecho | RED: `notaDeCobroDemo`/`notaDePagoDemo` inexistentes; GREEN 114/114. Revisado en el navegador (gestor, portal, pago) y en Edge sin ventana (landing: 6 tamaños sin desbordes, oficina +607 a +620 ms tras "Pagado") |
+| T3 | S2, S3 | inline | en curso | README y `docs/entrega.md` (descripción 490 palabras, instrucciones 659) |
 
 - **T1** Servidor: regla `montoARegistrar` con pruebas; migración 0003 (`cobros.cobro_real_centavos`,
   `qr_fijos.representa`, `pagos.cobrado_centavos`); cobros y QR fijos por el monto real; conciliación que traduce;
@@ -48,3 +48,17 @@ Rutas: todo inline. No hay unidades independientes: las pantallas dependen de lo
 - **L2 Hallazgos:** el Worker no tiene ningún secreto (`wrangler secret list` → `[]`): corre en simulación y los QR son
   simulados. Además `asegurarQrFijo` regresa el QR fijo guardado aunque sea simulado, y `crearCobro` reutiliza un QR
   pendiente sin mirar si era simulado: al configurar `PEY_API_KEY`, la landing seguiría mostrando el QR SIMULADO.
+- **L3 Verificación independiente de T1 (`ba2e1c2`, Risk: item 1):** S1, S2 (servidor) y S3 (código) **pasan**, sin
+  bloqueos; migración solo aditiva. Sondas: pago repetido no se aplica dos veces, pago recuperado se traduce, reintento por
+  choque de cuota recalcula el monto, no se reutilizan QR simulados con API key. Nota atendida en `41d00f4` (RED→GREEN
+  e2e): un segundo centavo al mismo cobro ya pagado se registra como un centavo.
+- **L4 RDD del servidor (`6d9f189..41d00f4`, escalado a alto por la migración):** el usuario concedió la revisión;
+  `review-14ce771d09aff07b` con lentes riesgo, resiliencia y confiabilidad: **aprobada y confirmada**. Advertencias
+  aceptadas con motivo: (1) al reemplazar un QR fijo real por otro (cambio de monto o de simulado a real), un pago
+  posterior al QR viejo queda como excepción "sin identificar" (no se pierde; se asigna a mano). En producción no hay
+  ningún QR fijo real todavía, así que hoy no aplica. (2) Sin el tope, si se pusiera `COBRO_DEMO_CENTAVOS` en 0 con API
+  key, los cobros serían por el monto completo: queda escrito en `docs/entrega.md`.
+- **L5 Pantallas:** la nota del cobro real se pinta igual en las cuatro páginas (`.nota-demo`, reglas en
+  `web/reglas.js`). En la landing la nota hizo que el contenido se saliera de la pantalla del teléfono en laptops bajas;
+  se unieron las notas y se acortaron los pasos. El cuadre del portal dice "Qadra cobró (real)" cuando hay cobros de
+  demostración.

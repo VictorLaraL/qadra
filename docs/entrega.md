@@ -5,13 +5,13 @@ Textos listos para copiar en el formulario de entrega (bases §10.1). La postula
 
 | Campo (§10.1) | Qué poner | Estado |
 |---|---|---|
-| 1. Nombre y descripción (máx. 500 palabras) | Sección 1 de este documento (483 palabras) | Listo |
+| 1. Nombre y descripción (máx. 500 palabras) | Sección 1 de este documento (490 palabras) | Listo |
 | 2. Demo pública | https://qadra.victormlaralopez.workers.dev | Publicada, en modo simulación |
 | 2. Credenciales de prueba | App del gestor y portal con la clave de jurado (solo en el formulario, nunca en el repositorio) | Falta configurar `JURADO_TOKEN` |
 | 3. Video (máx. 3 minutos, público) | Link del video | Por grabar |
 | 4. Repositorio | https://github.com/VictorLaraL/qadra | Listo |
 | 5. Componentes previos y de terceros | Sección 2 de este documento | Listo |
-| 6. Instrucciones de prueba (máx. 1000 palabras) | Sección 3 de este documento (606 palabras). Describe la demo ya con cobros reales; hoy está en simulación | Poner la clave de jurado y revisar tras la prueba real |
+| 6. Instrucciones de prueba (máx. 1000 palabras) | Sección 3 de este documento (659 palabras). Describe la demo ya con cobros reales; hoy está en simulación | Poner la clave de jurado y revisar tras la prueba real |
 | 7. Integrantes | Un integrante (cuenta personal) | Listo |
 
 ## Pendiente antes de entregar
@@ -34,7 +34,9 @@ simulada no cuenta. Hoy la demo pública corre en simulación, así que falta:
    npx wrangler secret put JURADO_TOKEN
    ```
 
-   Con `PEY_API_KEY` la simulación se apaga sola y la clave `demo` deja de servir.
+   Con `PEY_API_KEY` la simulación se apaga sola y la clave `demo` deja de servir. El cobro de demostración ya está
+   configurado (`COBRO_DEMO_CENTAVOS = "1"` en `wrangler.jsonc`): cada cobro real es de $0.01 y se registra por el monto
+   del cobro. Si se pusiera en 0, los cobros reales serían por el monto completo, sin tope.
 4. **Probar con dinero real** ($0.01): el QR de la landing, un cobro por QR desde la app del gestor, un cobro al
    celular y **Comparar con pey** en el portal. Si algo de pey responde distinto a lo esperado, corregirlo antes de
    grabar.
@@ -91,8 +93,8 @@ webhooks `codi.qr.payment_received` y `codi.pn.payment_received`, y `GET /transa
 **Cobranza con reglas.** El gestor no toca dinero, solo se contacta al titular y el horario de gestión se revisa en el
 servidor. Del pagador solo se guardan el banco y los últimos cuatro dígitos de su cuenta.
 
-**La demo** usa una financiera y una cartera ficticias. En la landing hay un teléfono con el QR fijo de un crédito de
-ejemplo: quien lo paga ve "Pagado" y el pago conciliado en vivo.
+**La demo** usa una financiera y una cartera ficticias. Cada cobro CoDi es real pero de $0.01: Qadra lo registra por el
+monto del cobro, y cada pantalla lo dice. En la landing el QR se paga y se ve conciliado en vivo.
 
 ## 2. Componentes previos y de terceros
 
@@ -110,10 +112,11 @@ ejemplo: quien lo paga ve "Pagado" y el pago conciliado en vivo.
 **1. La demo de la landing (1 minuto)**
 
 1. Abre https://qadra.victormlaralopez.workers.dev. El teléfono muestra un crédito de ejemplo.
-2. Presiona **Cobrar $0.01 con CoDi**: aparece su QR CoDi, creado con el API de pey (`POST /codi/qr`).
+2. Presiona **Cobrar**: aparece su QR CoDi, creado con el API de pey (`POST /codi/qr`). El teléfono muestra lo que falta
+   de la cuota (por ejemplo, $450.00) y avisa que tu banco cobra $0.01.
 3. Abre la app de tu banco, entra a CoDi y escanea el QR. Si estás en el celular, presiona **Guardar QR** y ábrelo desde
    la app del banco. Revisa el monto ($0.01) y paga. El beneficiario que muestra tu banco es la cuenta de pruebas del
-   proyecto.
+   proyecto. Qadra registra ese centavo como la cuota completa: es el cobro de demostración, y la pantalla lo dice.
 4. En segundos pey avisa al Worker por webhook; el Worker verifica la firma, concilia el pago contra la cuota y lo manda
    en vivo a la página. Verás **Pagado** en el teléfono y el pago en "Conciliación en vivo".
 
@@ -122,9 +125,9 @@ ejemplo: quien lo paga ve "Pagado" y el pago conciliado en vivo.
 1. Abre https://qadra.victormlaralopez.workers.dev/gestor/ y entra con la clave de jurado: `[CLAVE DE JURADO]`. En una
    computadora se ve dentro de un marco de teléfono; también puedes escanear el QR de la izquierda para abrirla en tu
    celular.
-2. Abre un crédito de la ruta y toca **Cobrar con CoDi**. Elige **Abono de prueba $0.01** (en la demo pública cada cobro
-   real tiene un tope de $1.00) y **QR en pantalla**. Paga el QR desde tu banco: la app cambia a **Pagado**, con la
-   cuota a la que se aplicó y la clave de rastreo.
+2. Abre un crédito de la ruta y toca **Cobrar con CoDi**. Elige el monto (por ejemplo, lo exigible hoy) y **QR en
+   pantalla**. Tu banco cobra $0.01 y Qadra lo registra por el monto elegido; la app lo dice antes y después de pagar.
+   Paga el QR desde tu banco: la app cambia a **Pagado**, con la cuota a la que se aplicó y la clave de rastreo.
 3. Repite con **Cobro a su celular** y tu número de 10 dígitos: te llega la solicitud de cobro a tu app bancaria.
 4. Toca **Enviar link de pago** para ver la página que recibe el acreditado, con la marca de la financiera.
 5. En otro crédito toca **Registrar visita** y guarda una promesa de pago.
@@ -158,7 +161,7 @@ npm run dev
   `/webhooks/pey` que usa pey. Todo lo simulado dice SIMULADO.
 - En el portal, **Conciliación** trae dos pruebas: **Simular un aviso de pago que se pierde** (el cuadre lo detecta y
   **Recuperar** lo trae) y **Simular transferencia sin referencia** (queda por revisar y se asigna a un crédito).
-- Pruebas automáticas: `npm test` (103 unitarias) y `npm run e2e` con `npm run dev` corriendo en otra terminal (31 de
+- Pruebas automáticas: `npm test` (114 unitarias) y `npm run e2e` con `npm run dev` corriendo en otra terminal (34 de
   punta a punta: firmas, pagos repetidos y simultáneos, excepciones, cuadre, canal en vivo y carga de cartera).
 
 **Dónde mirar en el código:** `src/worker/pey.ts` (llamadas a pey), `src/worker/cobros.ts` (el cobro se guarda antes de

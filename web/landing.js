@@ -4,7 +4,11 @@
 
 import { $, aviso, crearApi, direccionWs, enVivo, esc, hora, NOMBRE_DE_MEDIO, PALOMITA, pesos, sonarPagado } from "/comun.js";
 import { descargarPng, svgQr } from "/qr.js";
-import { huellaDePago, resumenDelPago } from "/reglas.js";
+import { huellaDePago, notaDeCobroDemo, notaDePagoDemo, resumenDelPago } from "/reglas.js";
+
+/** Lo que cobra el banco de verdad por el QR de la demo (un centavo); el monto del QR es lo que se registra. */
+const cobroReal = () => demo.qr.cobroRealCentavos ?? demo.qr.montoCentavos;
+const notaDemo = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
 
 const api = crearApi();
 const cuerpo = $("#td-cuerpo");
@@ -38,8 +42,8 @@ function creditoCompacto() {
   const c = demo.credito;
   const q = c.cuota;
   return `<div class="td-credito compacto">
-    <div><b>${esc(c.acreditado)}</b><small>Crédito ${esc(c.id)}${q ? ` · cuota ${q.numero} de ${c.cuotasTotales}` : ""}</small></div>
-    <b class="monto">${pesos(demo.qr.montoCentavos)}</b>
+    <div><b>${esc(c.acreditado)}</b><small>${q ? `Cuota ${q.numero} de ${c.cuotasTotales}` : `Crédito ${esc(c.id)}`}</small></div>
+    <b class="monto">${pesos(demo.qr.montoCentavos)}${demo.qr.cobroRealCentavos ? `<small>cobro real ${pesos(cobroReal())}</small>` : ""}</b>
   </div>`;
 }
 
@@ -55,6 +59,7 @@ function htmlDelTelefono() {
         <div class="palomita">${PALOMITA}</div>
         <b class="td-titulo">Pagado</b>
         <p class="monto">${pesos(ultimoPago.montoCentavos)} con CoDi · ${esc(hora(ultimoPago.fecha))}</p>
+        ${notaDemo(notaDePagoDemo(ultimoPago.montoCentavos, ultimoPago.cobradoCentavos))}
         <dl>
           <div><dt>Aplicado</dt><dd>${esc(r.aplicado)}</dd></div>
           <div><dt>Clave de rastreo</dt><dd class="mono">${esc(ultimoPago.claveRastreo ?? "—")}</dd></div>
@@ -66,22 +71,32 @@ function htmlDelTelefono() {
   if (vista === "qr") {
     return `${creditoCompacto()}
       <div class="qr ${demo.qr.simulado ? "simulado" : ""}" id="qr-demo"></div>
-      <p class="td-instruccion">${demo.simulacion ? "En simulación no hay nada que pagar: usa el botón." : `Abre la app de tu banco, entra a <b>CoDi</b> y escanea. Son <b>${monto}</b> reales.`}</p>
+      <p class="td-instruccion">${
+        demo.simulacion
+          ? "En simulación no hay nada que pagar: usa el botón."
+          : `Abre la app de tu banco, entra a <b>CoDi</b> y escanea. Tu banco te cobra <b>${pesos(cobroReal())}</b>${demo.qr.cobroRealCentavos ? ` y Qadra lo registra como <b>${monto}</b>` : ""}.`
+      }</p>
       <div class="td-accion">
         <div class="td-esperando"><span class="pulso vivo"></span>Esperando el pago…</div>
         ${demo.simulacion ? '<button class="boton verde ancho" data-accion="simular">Simular el pago</button>' : '<button class="boton suave ancho" data-accion="guardar">Guardar QR (si estás en el celular)</button>'}
       </div>`;
   }
-  const segundoPaso = demo.simulacion ? "<b>Simula el pago</b>: llega un aviso firmado, igual que uno de pey." : "<b>Págalo</b> desde la app de tu banco, con CoDi.";
+  const segundoPaso = demo.simulacion ? "<b>Simula el pago</b>: llega un aviso firmado." : `<b>Págalo</b> con tu banco: te cobra ${pesos(cobroReal())}.`;
   return `${tarjetaDelCredito()}
     <ol class="td-pasos">
-      <li><span>Toca <b>Cobrar</b>: Qadra crea el cobro en pey con un folio.</span></li>
+      <li><span>Toca <b>Cobrar</b>: Qadra crea el cobro en pey.</span></li>
       <li><span>${segundoPaso}</span></li>
-      <li><span>Mira <b>Pagado</b> aquí y el pago ya aplicado en la oficina.</span></li>
+      <li><span>Mira <b>Pagado</b> y el pago en la oficina.</span></li>
     </ol>
     <div class="td-accion">
       <button class="boton ancho td-cobrar" data-accion="cobrar">Cobrar ${monto} con CoDi</button>
-      <p class="td-nota">${demo.simulacion ? "Demo en modo simulación: el pago es de mentira." : `Cobro real de ${monto}: paga con la app de tu banco y míralo conciliarse.`}</p>
+      ${notaDemo(
+        demo.simulacion
+          ? demo.qr.cobroRealCentavos
+            ? `Simulación: tu banco cobraría ${pesos(cobroReal())} y Qadra lo registra como ${monto}.`
+            : "Simulación: el pago es de mentira."
+          : notaDeCobroDemo(demo.qr.montoCentavos, demo.qr.cobroRealCentavos),
+      )}
     </div>`;
 }
 
@@ -166,7 +181,7 @@ new IntersectionObserver(([entrada]) => document.body.classList.toggle("demo-fue
 
 function filaDePago(p) {
   return `<li><time>${esc(hora(p.fecha))}</time>
-    <span><b class="monto">${pesos(p.montoCentavos)}</b> ${esc(NOMBRE_DE_MEDIO[p.medio] ?? "CoDi")}${p.banco ? ` · ${esc(p.banco)}` : ""}<small class="mono">${esc(p.claveRastreo ?? "")}</small></span>
+    <span><b class="monto">${pesos(p.montoCentavos)}</b> ${esc(NOMBRE_DE_MEDIO[p.medio] ?? "CoDi")}${p.banco ? ` · ${esc(p.banco)}` : ""}${notaDePagoDemo(p.montoCentavos, p.cobradoCentavos) ? ` · cobro real ${pesos(p.cobradoCentavos)}` : ""}<small class="mono">${esc(p.claveRastreo ?? "")}</small></span>
     <span class="etiqueta ${p.origen === "codi" ? "bien" : "espera"}">${p.origen === "codi" ? "Conciliado" : "Simulado"}</span></li>`;
 }
 
@@ -243,7 +258,7 @@ async function buscarPagoNuevo(antes = fotoDeLaDemo()) {
 function mostrarQr() {
   vista = "qr";
   pintarTelefono();
-  if (demo?.qr) anunciar(`Se muestra el QR de cobro de ${pesos(demo.qr.montoCentavos)}.`);
+  if (demo?.qr) anunciar(`Se muestra el QR de cobro de ${pesos(demo.qr.montoCentavos)}.${demo.qr.cobroRealCentavos ? ` Tu banco cobra ${pesos(cobroReal())}.` : ""}`);
 }
 
 cuerpo.addEventListener("click", async (evento) => {

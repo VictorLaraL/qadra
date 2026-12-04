@@ -371,6 +371,31 @@ html {
   text-align: center;
 }
 
+/* Cobro de demostración: el banco cobra un centavo y el pago se registra por otro monto. Se dice siempre, a la vista. */
+.nota-demo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radio-chico);
+  background: var(--ambar-suave);
+  color: var(--ambar-texto);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.nota-demo::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.45em;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
 .cinta.real {
   background: var(--verde-suave);
   color: var(--verde-texto);

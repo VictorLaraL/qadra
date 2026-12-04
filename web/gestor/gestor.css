@@ -562,11 +562,6 @@ body.gestor {
   background: var(--azul-suave);
 }
 
-.opcion.bloqueada {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .opcion input[type="radio"] {
   width: 20px;
   height: 20px;

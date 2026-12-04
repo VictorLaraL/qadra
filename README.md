@@ -16,9 +16,10 @@ Cobranza con CoDi para financieras: el gestor cobra en campo sin efectivo y cada
 
 | Estado | |
 |---|---|
-| Software | Desplegado en Cloudflare (Worker, D1, Durable Object y cron). 103 pruebas unitarias y 31 de punta a punta en verde |
+| Software | Desplegado en Cloudflare (Worker, D1, Durable Object y cron). 114 pruebas unitarias y 34 de punta a punta en verde |
 | Demo pública | Funcionando en **modo simulación**: recorre el camino completo (cobro, aviso firmado, conciliación y cuadre) con pagos de mentira, rotulados como simulados |
 | Pagos CoDi reales | **Pendiente.** Las bases piden una API key de pey por proyecto y la de Qadra aún no se configura. El código del cobro real está escrito contra la versión 2026-10-20 del API y pasa a cobros reales al configurar la llave, pero **todavía no se ha probado con un pago real** |
+| Cobro de demostración | Cada QR y cobro al celular de la demo cobra **$0.01 real**. Cuando llega ese pago, Qadra lo registra por el monto que mostraba el cobro (por ejemplo, $360.00) y lo aplica a las cuotas. Todas las pantallas lo dicen, y el cuadre contra pey compara lo que cobró el banco |
 | Cartera | Ficticia. "Financiera Jacaranda", sus créditos y sus acreditados son inventados para la demo |
 
 ---
@@ -149,8 +150,9 @@ La demo está en **modo simulación** mientras se configura la API key de pey de
 mentira y se rotula como simulado, pero recorre el mismo camino que un pago real, incluido un aviso firmado que entra
 por `/webhooks/pey`.
 
-1. **Demo de la landing.** Abre <https://qadra.victormlaralopez.workers.dev>, presiona **Cobrar $0.01 con CoDi** en el
-   teléfono y luego **Simular el pago**. Verás "Pagado" y el pago aparece en "Conciliación en vivo".
+1. **Demo de la landing.** Abre <https://qadra.victormlaralopez.workers.dev>, presiona **Cobrar** en el teléfono y luego
+   **Simular el pago**. Verás "Pagado" por lo que faltaba de la cuota, con su cobro real de $0.01, y el pago aparece en
+   "Conciliación en vivo".
 2. **App del gestor.** Abre <https://qadra.victormlaralopez.workers.dev/gestor/> y entra con **Entrar a la demo**
    (clave `demo`). Abre un crédito de la ruta, toca **Cobrar con CoDi**, genera el cobro y simula el pago. Prueba
    también **Registrar visita** con una promesa de pago, y **Enviar link de pago** para ver la página que recibe el
@@ -187,8 +189,8 @@ npm run dev                        # http://localhost:8790
 - **Pruebas:**
 
 ```bash
-npm test          # 103 pruebas unitarias: firma, lectura del aviso, conciliación, CSV, fechas, cobros, validaciones y reglas del navegador
-npm run e2e       # 31 pruebas de punta a punta contra npm run dev (en otra terminal)
+npm test          # 114 pruebas unitarias: firma, lectura del aviso, conciliación, CSV, fechas, cobros, validaciones y reglas del navegador
+npm run e2e       # 34 pruebas de punta a punta contra npm run dev (en otra terminal)
 npm run typecheck # tipos de TypeScript contra los bindings de Cloudflare
 ```
 
@@ -208,7 +210,7 @@ boleto, la página de pago sin datos del acreditado y la carga de cartera por CS
 | Aviso de pago que nunca llega | El cuadre contra pey lo detecta y lo recupera consultando la transacción |
 | Cobro creado en pey sin registro | El cobro se guarda antes de llamar a pey; si pey no responde, se conserva para conciliar un pago tardío |
 | El gestor desvía el dinero | El gestor no cobra efectivo ni recibe transferencias: el beneficiario de todo cobro es la cuenta de la financiera |
-| Solicitudes de cobro en masa | El cobro al celular tiene su propio límite (3 cada 10 minutos por persona y un tope diario) y el cobro real de la demo tiene tope de $1.00 |
+| Solicitudes de cobro en masa | El cobro al celular tiene su propio límite (3 cada 10 minutos por persona y un tope diario) y en la demo cada cobro real es de $0.01 (`COBRO_DEMO_CENTAVOS`) |
 | Clave de acceso expuesta | Solo viaja en el encabezado `Authorization`; el WebSocket usa un boleto firmado de 60 segundos que vale para un solo canal |
 | Datos del acreditado | El celular nunca sale completo del servidor; la página de pago no muestra su nombre; del pagador solo se guardan el banco y los últimos 4 dígitos de su cuenta |
 | Jurado y administrador | Dos claves: el jurado usa la app y el portal y ve las claves de rastreo recortadas; reemplazar la cartera, crear QR fijos y reiniciar es solo del administrador |

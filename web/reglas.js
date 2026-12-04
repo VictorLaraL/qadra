@@ -13,12 +13,31 @@ const cuotaValida = (cuota) => (Number.isInteger(cuota) && cuota > 0 ? cuota : n
 export function resumenDelPago(pago) {
   const monto = pesos(pago.montoCentavos);
   const cuota = cuotaValida(pago.cuota);
+  const demo = esCobroDemo(pago.montoCentavos, pago.cobradoCentavos) ? ` Cobro real: ${pesos(pago.cobradoCentavos)}.` : "";
   return {
     cuota,
     aplicado: cuota ? `Abono a la cuota ${cuota}` : "Por revisar",
     oficina: cuota ? `${monto} a la cuota ${cuota}` : `${monto} por revisar`,
-    anuncio: cuota ? `Pagado: ${monto} con CoDi, abono a la cuota ${cuota}.` : `Pagado: ${monto} con CoDi. La oficina lo revisa.`,
+    anuncio: (cuota ? `Pagado: ${monto} con CoDi, abono a la cuota ${cuota}.` : `Pagado: ${monto} con CoDi. La oficina lo revisa.`) + demo,
   };
+}
+
+/** true si el banco cobró de verdad menos de lo que se registró: un cobro de demostración. */
+const esCobroDemo = (registradoCentavos, cobradoCentavos) => Number.isInteger(cobradoCentavos) && cobradoCentavos > 0 && cobradoCentavos !== registradoCentavos;
+
+/**
+ * Cobro de demostración, antes de pagar: lo que el banco cobra de verdad y por cuánto lo registra Qadra.
+ * "" si es un cobro normal (`cobroRealCentavos` null).
+ */
+export function notaDeCobroDemo(montoCentavos, cobroRealCentavos) {
+  if (!esCobroDemo(montoCentavos, cobroRealCentavos)) return "";
+  return `Tu banco cobra ${pesos(cobroRealCentavos)} (demostración) y Qadra lo registra como ${pesos(montoCentavos)}.`;
+}
+
+/** Cobro de demostración, ya pagado: "Cobro real $0.01 · registrado como $360.00". "" si se cobró lo mismo que se registró. */
+export function notaDePagoDemo(registradoCentavos, cobradoCentavos) {
+  if (!esCobroDemo(registradoCentavos, cobradoCentavos)) return "";
+  return `Cobro real ${pesos(cobradoCentavos)} · registrado como ${pesos(registradoCentavos)}`;
 }
 
 /**

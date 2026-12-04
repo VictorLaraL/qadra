@@ -3,7 +3,7 @@
 
 import { $, aviso, copiar, crearApi, diaLargo, direccionWs, enVivo, esc, hora, isotipo, NOMBRE_DE_VISITA, PALOMITA, pesos, plural, situacion, sonarPagado } from "/comun.js";
 import { descargarPng, svgQr } from "/qr.js";
-import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota } from "/reglas.js";
+import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota, notaDeCobroDemo, notaDePagoDemo } from "/reglas.js";
 
 const app = $("#app");
 
@@ -58,15 +58,19 @@ let reloj = 0;
 
 // ------------------------------------------------------------------ Piezas de pantalla
 const flecha = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
-// Con tope de demo los cobros son reales: se ofrece el abono más chico que acepta CoDi, para probar sin gastar.
-const ABONO_DE_PRUEBA_CENTAVOS = 1;
+/** Cobro de demostración de la sesión: lo que cobra el banco de verdad en cada cobro (0 = cobros por el monto completo). */
+const cobroDemo = () => e.sesion?.cobroDemoCentavos ?? 0;
 
 function cinta() {
   if (!e.sesion) return "";
+  const demo = cobroDemo() > 0 ? ` · cada cobro es de ${pesos(cobroDemo())} y se registra por el monto elegido` : "";
   return e.sesion.simulacion
-    ? '<div class="cinta">Modo simulación · nada mueve dinero real</div>'
-    : `<div class="cinta real">Cobros CoDi reales${e.sesion.topeCentavos ? ` · tope de la demo ${pesos(e.sesion.topeCentavos)}` : ""}</div>`;
+    ? `<div class="cinta">Modo simulación · nada mueve dinero real${demo}</div>`
+    : `<div class="cinta real">Cobros CoDi reales${demo}</div>`;
 }
+
+/** La nota del cobro de demostración, lista para la pantalla; "" si no aplica. */
+const nota = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
 
 function barra(titulo, { volver = false, derecha = "" } = {}) {
   return `<header class="barra">
@@ -186,6 +190,7 @@ function movimientos(f) {
   const pagos = f.pagos.map((p) => ({
     fecha: p.fechaPago,
     html: `<b class="monto">${pesos(p.montoCentavos)}</b> <span>${p.estado === "aplicado" ? `Pago aplicado${p.cuotas.length ? ` a cuota ${p.cuotas.map((c) => c.numero).join(" y ")}` : ""}` : "Pago por revisar"}</span>
+           ${notaDePagoDemo(p.montoCentavos, p.cobradoCentavos) ? `<small>${esc(notaDePagoDemo(p.montoCentavos, p.cobradoCentavos))}</small>` : ""}
            ${p.origen !== "codi" ? `<span class="etiqueta lisa">${p.origen === "ejemplo" ? "Ejemplo" : "Simulado"}</span>` : ""}`,
   }));
   const visitas = f.gestiones
@@ -248,36 +253,32 @@ function vistaFicha() {
 
 function opcionesDeMonto() {
   const est = e.ficha.credito.estado;
-  const tope = e.sesion.topeCentavos;
   const lista = [];
-  if (tope > 0) lista.push({ id: "prueba", nombre: "Abono de prueba", centavos: ABONO_DE_PRUEBA_CENTAVOS });
   if (est.exigibleCentavos > 0) lista.push({ id: "exigible", nombre: "Lo exigible hoy", centavos: est.exigibleCentavos });
   if (est.cuotaActual && est.cuotaActual.pendienteCentavos !== est.exigibleCentavos) {
     lista.push({ id: "cuota", nombre: `Lo que falta de la cuota ${est.cuotaActual.numero}`, centavos: est.cuotaActual.pendienteCentavos });
   }
-  for (const o of lista) o.bloqueada = tope > 0 && o.centavos > tope;
   return lista;
 }
 
 function hojaCobrar() {
   const c = e.ficha.credito;
   const opciones = opcionesDeMonto();
-  const elegida = opciones.find((o) => !o.bloqueada)?.id ?? "otro";
-  const tope = e.sesion.topeCentavos;
+  const elegida = opciones[0]?.id ?? "otro";
   return `<div class="velo" data-accion="cerrar-hoja"></div>
   <form class="hoja" id="f-cobro" novalidate>
     <h3>Cobrar a ${esc(c.acreditado)}</h3>
     <fieldset class="opciones"><legend>¿Cuánto vas a cobrar?</legend>
       ${opciones
         .map(
-          (o) => `<label class="opcion ${o.bloqueada ? "bloqueada" : ""}"><input type="radio" name="monto" value="${o.id}" data-centavos="${o.centavos}"
-            ${o.id === elegida ? "checked" : ""} ${o.bloqueada ? "disabled" : ""} /><span>${esc(o.nombre)}</span><b class="monto">${pesos(o.centavos)}</b></label>`,
+          (o) => `<label class="opcion"><input type="radio" name="monto" value="${o.id}" data-centavos="${o.centavos}"
+            ${o.id === elegida ? "checked" : ""} /><span>${esc(o.nombre)}</span><b class="monto">${pesos(o.centavos)}</b></label>`,
         )
         .join("")}
       <label class="opcion"><input type="radio" name="monto" value="otro" ${elegida === "otro" ? "checked" : ""} /><span>Otro monto</span>
         <input class="otro-monto monto" name="otro" inputmode="decimal" placeholder="0.00" aria-label="Otro monto en pesos" /></label>
     </fieldset>
-    ${tope ? `<p class="nota">En esta demo pública cada cobro real tiene un tope de ${pesos(tope)} y se aplica como abono a la cuota.</p>` : ""}
+    ${cobroDemo() > 0 ? nota(`Demostración: el banco cobra ${pesos(cobroDemo())} de verdad y Qadra registra el pago por el monto que elijas.`) : ""}
     <fieldset class="opciones"><legend>¿Cómo paga?</legend>
       <label class="opcion alta"><input type="radio" name="medio" value="qr" checked /><span>QR en pantalla<small>Lo escanea con la app de su banco</small></span></label>
       <label class="opcion alta"><input type="radio" name="medio" value="push" /><span>Cobro a su celular<small>Le llega la solicitud a su app bancaria</small></span></label>
@@ -356,6 +357,7 @@ function vistaCobro() {
     <section class="cobro">
       <p class="cobro-monto monto">${pesos(c.montoCentavos)}</p>
       <p class="cobro-quien">${esc(f.acreditado)} · Crédito ${esc(f.id)} · folio <span class="mono">${esc(c.folio)}</span></p>
+      ${nota(notaDeCobroDemo(c.montoCentavos, c.cobroRealCentavos))}
       ${
         vencido
           ? '<div class="vencido"><b>Este cobro venció.</b><p>Genera uno nuevo para volver a intentarlo.</p></div><button class="boton ancho" data-accion="hoja-cobrar">Generar otro cobro</button>'
@@ -386,6 +388,7 @@ function vistaPagado() {
       <h2>Pagado</h2>
       <p class="pagado-monto monto">${pesos(r.montoCentavos)} con CoDi · ${esc(hora(r.fecha))}</p>
       <p class="pagado-quien">${esc(f.acreditado)} · Crédito ${esc(f.id)}</p>
+      ${nota(notaDePagoDemo(r.montoCentavos, r.cobradoCentavos))}
       <dl class="recibo">
         <div><dt>Aplicado</dt><dd>${esc(aplicado)}</dd></div>
         <div><dt>Clave de rastreo</dt><dd class="mono">${esc(r.claveRastreo ?? "—")}</dd></div>

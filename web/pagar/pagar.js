@@ -4,7 +4,9 @@
 
 import { $, aviso, copiar, crearApi, direccionWs, enVivo, esc, hora, PALOMITA, pesos, sonarPagado } from "/comun.js";
 import { descargarPng, svgQr } from "/qr.js";
-import { cuotasPagadas, pantallaDePago } from "/reglas.js";
+import { cuotasPagadas, notaDeCobroDemo, notaDePagoDemo, pantallaDePago } from "/reglas.js";
+
+const notaDemo = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
 
 const CONSULTA_MS = 4000; // respaldo del canal en vivo mientras el cobro sigue abierto
 const REINTENTO_INICIAL_MS = 2000; // si la página no pudo cargar, vuelve a intentar sola, cada vez más espaciado
@@ -34,6 +36,7 @@ function recibo() {
     <div class="palomita">${PALOMITA}</div>
     <h1>¡Pago recibido!</h1>
     <p class="monto grande">${pesos(r.montoCentavos)}</p>
+    ${notaDemo(notaDePagoDemo(r.montoCentavos, r.cobradoCentavos))}
     <dl class="datos">
       <div><dt>Crédito</dt><dd>${esc(cobro.creditoId)}</dd></div>
       <div><dt>Aplicado</dt><dd>${esc(aplicado)}</dd></div>
@@ -63,6 +66,7 @@ function pendiente() {
     <p class="antetitulo">Pago de tu crédito ${esc(cobro.creditoId)}</p>
     <p class="monto grande">${pesos(cobro.montoCentavos)}</p>
     <p class="sin-comision">Con CoDi, sin comisión · folio <span class="mono">${esc(cobro.folio)}</span></p>
+    ${notaDemo(notaDeCobroDemo(cobro.montoCentavos, cobro.cobroRealCentavos))}
     ${
       esPush
         ? '<div class="push"><b>Revisa la app de tu banco</b><p>Te enviamos una solicitud de cobro CoDi. Ábrela, revisa el monto y autoriza.</p></div>'

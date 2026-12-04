@@ -3,7 +3,7 @@
 
 import { $, $$, aviso, copiar, crearApi, diaCorto, diaLargo, direccionWs, enVivo, esc, hora, isotipo, NOMBRE_DE_MEDIO, NOMBRE_DE_VISITA, pesos, plural, situacion } from "/comun.js";
 import { svgQr } from "/qr.js";
-import { etiquetaDeBarra } from "/reglas.js";
+import { etiquetaDeBarra, notaDePagoDemo } from "/reglas.js";
 
 const LLAVE = "qadra.clave";
 const RESALTADO_MS = 6000; // cuánto se resalta un pago recién llegado; igual que la animación .nuevo de portal.css
@@ -88,7 +88,7 @@ function cuadre() {
     comparacion = `<div class="cuadre-pey ${p.cuadra ? "bien" : "mal"}">
         <div class="cuadre-lado"><small>${p.simulado ? "pey (libro simulado)" : "pey reporta"}</small><b class="monto">${pesos(p.pey.totalCentavos)}</b><span>${plural(p.pey.pagos, "pago", "pagos")}</span></div>
         <div class="cuadre-signo">${p.cuadra ? "=" : "≠"}</div>
-        <div class="cuadre-lado"><small>Qadra registró</small><b class="monto">${pesos(p.qadra.totalCentavos)}</b><span>${plural(p.qadra.pagos, "pago", "pagos")}</span></div>
+        <div class="cuadre-lado"><small>${c.cobradoCentavos < c.recibidoCentavos ? "Qadra cobró (real)" : "Qadra registró"}</small><b class="monto">${pesos(p.qadra.totalCentavos)}</b><span>${plural(p.qadra.pagos, "pago", "pagos")}</span></div>
         <div class="cuadre-veredicto">${
           p.cuadra
             ? '<span class="sello bien">✓ Todo cuadra</span>'
@@ -97,7 +97,8 @@ function cuadre() {
       </div>
       ${detalles.length ? `<ul class="cuadre-detalles">${detalles.join("")}</ul>` : ""}
       ${p.completo ? "" : '<p class="nota">pey tiene más movimientos de los que se pudieron leer: la comparación es parcial.</p>'}
-      <p class="nota">Los pagos de ejemplo de otros gestores no pasan por pey y no entran en esta comparación.</p>`;
+      <p class="nota">Los pagos de ejemplo de otros gestores no pasan por pey y no entran en esta comparación.</p>
+      ${c.cobradoCentavos < c.recibidoCentavos ? `<p class="nota-demo">Demostración: cada cobro real es de un centavo y se registra por el monto del cobro. Aquí se compara lo que cobró el banco, no lo registrado.</p>` : ""}`;
   }
   return `<section class="tarjeta cuadre">
     <header><h2>Cuadre del día</h2><span class="nota">${esc(diaLargo(c.dia))}</span></header>
@@ -131,7 +132,7 @@ function filaEnVivo(p) {
   return `<li class="${e.nuevos.has(p.transactionId) ? "nuevo" : ""}">
     <time>${esc(hora(p.fechaPago))}</time>
     <span class="quien"><b>${esc(p.acreditado ?? "Sin identificar")}</b><small>${p.creditoId ? `Crédito ${esc(p.creditoId)} · ` : ""}${esc(NOMBRE_DE_MEDIO[p.medio])}</small></span>
-    <span class="cuanto"><b class="monto">${pesos(p.montoCentavos)}</b>${etiquetaDeOrigen(p)}</span>
+    <span class="cuanto"><b class="monto">${pesos(p.montoCentavos)}</b>${notaDePagoDemo(p.montoCentavos, p.cobradoCentavos) ? `<small>real ${pesos(p.cobradoCentavos)}</small>` : ""}${etiquetaDeOrigen(p)}</span>
   </li>`;
 }
 
@@ -216,7 +217,7 @@ function vistaConciliacion() {
                   (p) => `<tr class="${e.nuevos.has(p.transactionId) ? "nuevo" : ""}">
                   <td class="cifra">${esc(hora(p.fechaPago))}</td>
                   <td>${p.creditoId ? `<b>${esc(p.acreditado ?? "")}</b><small>Crédito ${esc(p.creditoId)}</small>` : '<span class="nota">Sin crédito</span>'}</td>
-                  <td class="num monto"><b>${pesos(p.montoCentavos)}</b>${p.excedenteCentavos ? `<small>${pesos(p.excedenteCentavos)} sin aplicar</small>` : ""}</td>
+                  <td class="num monto"><b>${pesos(p.montoCentavos)}</b>${notaDePagoDemo(p.montoCentavos, p.cobradoCentavos) ? `<small>cobro real ${pesos(p.cobradoCentavos)}</small>` : ""}${p.excedenteCentavos ? `<small>${pesos(p.excedenteCentavos)} sin aplicar</small>` : ""}</td>
                   <td>${cuotasDe(p)}</td>
                   <td>${esc(NOMBRE_DE_MEDIO[p.medio])}<small>${esc([p.banco, p.cuentaFin ? `cuenta ••${p.cuentaFin}` : ""].filter(Boolean).join(" · "))}</small></td>
                   <td class="mono">${esc(p.claveRastreo ?? "—")}</td>
@@ -278,7 +279,10 @@ function panelDeCredito() {
   const s = situacion(c.estado);
   const hoy = e.sesion.hoy;
   const movimientos = [
-    ...f.pagos.map((p) => ({ fecha: p.fechaPago, html: `<b class="monto">${pesos(p.montoCentavos)}</b> ${p.estado === "aplicado" ? `aplicado a ${cuotasDe(p).toLowerCase()}` : "por revisar"} ${etiquetaDeOrigen(p)}` })),
+    ...f.pagos.map((p) => ({
+      fecha: p.fechaPago,
+      html: `<b class="monto">${pesos(p.montoCentavos)}</b> ${p.estado === "aplicado" ? `aplicado a ${cuotasDe(p).toLowerCase()}` : "por revisar"} ${etiquetaDeOrigen(p)}${notaDePagoDemo(p.montoCentavos, p.cobradoCentavos) ? `<small>${esc(notaDePagoDemo(p.montoCentavos, p.cobradoCentavos))}</small>` : ""}`,
+    })),
     ...f.gestiones.filter((g) => g.resultado !== "pago").map((g) => ({ fecha: g.creadoEn, html: `<b>${esc(NOMBRE_DE_VISITA[g.resultado] ?? g.resultado)}</b>${g.promesaCentavos ? ` ${pesos(g.promesaCentavos)} para el ${esc(g.promesaFecha)}` : ""}${g.gestor ? ` · ${esc(g.gestor)}` : ""}${g.nota ? `<small>${esc(g.nota)}</small>` : ""}` })),
   ].sort((a, b) => b.fecha.localeCompare(a.fecha));
   return `<div class="velo" data-accion="cerrar-capa"></div>
@@ -305,7 +309,11 @@ function panelDeCredito() {
     ${
       f.qrFijo
         ? `<div class="qr-fijo"><div class="qr ${f.qrFijo.simulado ? "simulado" : ""}" id="qr-fijo"></div>
-            <p>Un QR CoDi que no vence y acepta muchos pagos de <b class="monto">${pesos(f.qrFijo.montoCentavos)}</b>. Va impreso en el tarjetón del acreditado: puede pagar aunque el gestor no tenga señal, y cada pago se concilia con este crédito.</p></div>`
+            <p>${
+              f.qrFijo.cobroRealCentavos
+                ? `Un QR CoDi que no vence. En la demostración cobra <b class="monto">${pesos(f.qrFijo.cobroRealCentavos)}</b> y cada pago se registra como lo que falta de la cuota actual (<b class="monto">${pesos(f.qrFijo.montoCentavos)}</b>).`
+                : `Un QR CoDi que no vence y acepta muchos pagos de <b class="monto">${pesos(f.qrFijo.montoCentavos)}</b>.`
+            } Va impreso en el tarjetón del acreditado: puede pagar aunque el gestor no tenga señal, y cada pago se concilia con este crédito.</p></div>`
         : `<p class="nota">Este crédito aún no tiene QR fijo.</p>
            ${e.sesion.rol === "admin" ? '<button class="boton chico" data-accion="crear-qr-fijo">Crear QR fijo en pey</button>' : '<p class="nota">Solo el administrador puede crearlo.</p>'}`
     }
@@ -375,7 +383,7 @@ function vistaIntegracion() {
               </ul>
               <p class="nota">Webhook que se registra en el portal de pey:</p>
               <div class="copiable"><span class="mono">${esc(webhook)}</span><button class="boton chico suave" data-accion="copiar" data-texto="${esc(webhook)}">Copiar</button></div>
-              <p class="nota">${s.simulacion ? "Al configurar PEY_API_KEY la simulación se apaga sola y los cobros pasan a ser reales." : `Cada cobro real de la demo tiene un tope de ${pesos(s.topeCentavos)}.`}</p>
+              <p class="nota">${s.simulacion ? "Al configurar PEY_API_KEY la simulación se apaga sola y los cobros pasan a ser reales." : "Cobros reales con la cuenta de pey de este proyecto."}${s.cobroDemoCentavos ? ` Cada cobro real es de ${pesos(s.cobroDemoCentavos)} (COBRO_DEMO_CENTAVOS) y se registra por el monto del cobro.` : ""}</p>
             </section>
             <section class="tarjeta">
               <header><h2>Reiniciar la demo</h2></header>
@@ -770,9 +778,10 @@ async function entrar(clave) {
   $("#marco").hidden = false;
   $("#financiera").innerHTML = `<b>${esc(s.financiera.nombre)}</b><small>${esc(s.financiera.aviso)}</small>`;
   $("#rol").textContent = s.rol === "admin" ? "Administrador" : "Jurado";
+  const demo = s.cobroDemoCentavos ? ` · cada cobro es de ${pesos(s.cobroDemoCentavos)} y se registra por el monto del cobro` : "";
   $("#cinta").innerHTML = s.simulacion
-    ? '<div class="cinta">Modo simulación · los pagos son de mentira y se rotulan como simulados</div>'
-    : `<div class="cinta real">Cobros CoDi reales${s.topeCentavos ? ` · tope de la demo: ${pesos(s.topeCentavos)} por cobro` : ""}</div>`;
+    ? `<div class="cinta">Modo simulación · los pagos son de mentira y se rotulan como simulados${demo}</div>`
+    : `<div class="cinta real">Cobros CoDi reales${demo}</div>`;
   abrirCanal();
   ir("resumen");
 }

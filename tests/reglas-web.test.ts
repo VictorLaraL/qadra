@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // Reglas del navegador que no dependen de la página: se prueban aquí igual que el núcleo del servidor.
-import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota, etiquetaDeBarra, huellaDePago, pantallaDePago, resumenDelPago } from "../web/reglas.js";
+import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota, etiquetaDeBarra, huellaDePago, notaDeCobroDemo, notaDePagoDemo, pantallaDePago, resumenDelPago } from "../web/reglas.js";
 
 test("aCentavos del formulario: acepta pesos con o sin centavos y rechaza lo demás", () => {
   assert.equal(aCentavos("450"), 45_000);
@@ -87,6 +87,19 @@ test("la cuota que llega por el canal en vivo solo se usa si es un número de cu
   for (const malo of [0, -1, 2.5, "8", "8<b>", null, undefined, Number.NaN]) {
     assert.equal(resumenDelPago({ montoCentavos: 1, cuota: malo }).cuota, null, `con ${String(malo)}`);
   }
+});
+
+test("cobro de demostración: la nota dice cuánto cobra el banco y por cuánto se registra, y nada si no aplica", () => {
+  assert.equal(notaDeCobroDemo(36_000, 1), "Tu banco cobra $0.01 (demostración) y Qadra lo registra como $360.00.");
+  assert.equal(notaDeCobroDemo(36_000, null), "", "cobro normal: no hay nota");
+  assert.equal(notaDePagoDemo(36_000, 1), "Cobro real $0.01 · registrado como $360.00");
+  assert.equal(notaDePagoDemo(36_000, 36_000), "", "se cobró lo mismo que se registró");
+  assert.equal(notaDePagoDemo(36_000, undefined), "", "pago anterior sin dato de lo cobrado");
+});
+
+test("el aviso para lector de pantalla también dice el cobro real cuando es de demostración", () => {
+  assert.equal(resumenDelPago({ montoCentavos: 45_000, cobradoCentavos: 1, cuota: 8 }).anuncio, "Pagado: $450.00 con CoDi, abono a la cuota 8. Cobro real: $0.01.");
+  assert.equal(resumenDelPago({ montoCentavos: 45_000, cobradoCentavos: 45_000, cuota: 8 }).anuncio, "Pagado: $450.00 con CoDi, abono a la cuota 8.");
 });
 
 test("la etiqueta de la gráfica abrevia en miles solo a partir de mil pesos", () => {
