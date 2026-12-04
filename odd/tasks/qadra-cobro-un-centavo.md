@@ -28,7 +28,7 @@ Rama: `feat/demo-hackaton` · Entrega: igual que la demo (`main` avanza solo si 
 |---|---|---|---|---|
 | T1 | S1, S2, S3 | inline | hecho | RED: `montoARegistrar` inexistente (3) y cobros/QR fijo (5); GREEN 112/112 unitarias, 33/33 e2e, `tsc` limpio. Ajustadas con motivo: el cuadre ahora espera el centavo real, `/api/estado` dice `cobroDemoCentavos`, se quitó la prueba del tope |
 | T2 | S2 | inline | hecho | RED: `notaDeCobroDemo`/`notaDePagoDemo` inexistentes; GREEN 114/114. Revisión `review-561815065d8e310d` aprobada; sus observaciones (comparación `<`, nota compartida, misma regla en el portal) en el commit siguiente, RED→GREEN 115/115. Revisado en el navegador (gestor, portal, pago) y en Edge sin ventana (landing: 6 tamaños sin desbordes, oficina +607 a +620 ms tras "Pagado") |
-| T3 | S2, S3 | inline | en curso | README y `docs/entrega.md` (descripción 490 palabras, instrucciones 659) |
+| T3 | S2, S3 | inline | hecho | README y `docs/entrega.md` (descripción 490 palabras, instrucciones 659). Desplegado: Worker `783ab8d5` con la migración 0003 en D1 de producción |
 
 - **T1** Servidor: regla `montoARegistrar` con pruebas; migración 0003 (`cobros.cobro_real_centavos`,
   `qr_fijos.representa`, `pagos.cobrado_centavos`); cobros y QR fijos por el monto real; conciliación que traduce;
@@ -62,3 +62,10 @@ Rutas: todo inline. No hay unidades independientes: las pantallas dependen de lo
   `web/reglas.js`). En la landing la nota hizo que el contenido se saliera de la pantalla del teléfono en laptops bajas;
   se unieron las notas y se acortaron los pasos. El cuadre del portal dice "Qadra cobró (real)" cuando hay cobros de
   demostración.
+- **L6 (2026-12-04) RDD de pantallas:** `review-561815065d8e310d` (`22f33a7`) y `a8e07d9` (sus observaciones), ambas
+  concedidas por el usuario y **aprobadas y confirmadas**.
+- **L7 Publicación:** `npm run deploy` aplicó la migración 0003 en la D1 remota y subió el Worker `783ab8d5`. Se forzó
+  la regeneración de la cartera de ejemplo en producción (`ajustes.dia` en blanco: lo mismo que pasa a medianoche) para
+  que el crédito de la landing tuviera ya sus 40 cuotas. En producción: `/api/estado` con `cobroDemoCentavos: 1`; QR de
+  la landing por $450.00 con cobro real de $0.01; un cobro de $360.00 simulado quedó pagado, registrado por $360.00 y
+  cobrado $0.01; el cuadre contra pey cuadra. Sigue en simulación: el Worker no tiene ningún secreto configurado.
