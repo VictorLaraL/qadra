@@ -69,3 +69,5 @@ Rutas: todo inline. No hay unidades independientes: las pantallas dependen de lo
   que el crédito de la landing tuviera ya sus 40 cuotas. En producción: `/api/estado` con `cobroDemoCentavos: 1`; QR de
   la landing por $450.00 con cobro real de $0.01; un cobro de $360.00 simulado quedó pagado, registrado por $360.00 y
   cobrado $0.01; el cuadre contra pey cuadra. Sigue en simulación: el Worker no tiene ningún secreto configurado.
+- **L8 (2026-12-04):** "Sí, pasar a main". `main` avanza directo (sin commit de fusión) hasta `feat/demo-hackaton` con el
+  cobro de demostración.
