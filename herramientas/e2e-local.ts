@@ -488,6 +488,17 @@ test("cobro de demostración: el cobro de $500.00 se pide a pey por un centavo y
   assert.ok(corte.cobradoCentavos < corte.recibidoCentavos, "el corte dice cuánto llegó de verdad: menos que lo registrado");
 });
 
+test("cobro de demostración: si alguien vuelve a pagar el mismo QR ya pagado, ese centavo se registra como un centavo", async () => {
+  const { cobro } = (await crearCobro({ creditoId: "004546", montoCentavos: 20_000, medio: "qr" })).datos;
+  const primero = avisoDePago({ montoCentavos: 1, folio: cobro.folio });
+  const segundo = avisoDePago({ montoCentavos: 1, folio: cobro.folio });
+  await enviarAviso(SECRETO, primero);
+  await enviarAviso(SECRETO, segundo);
+  const pagos = (await detalle("004546")).pagos;
+  const monto = (tx: string) => (pagos.find((p) => p.transactionId === tx) as Record<string, any>).montoCentavos;
+  assert.deepEqual([monto(primero.transactionId), monto(segundo.transactionId)], [20_000, 1]);
+});
+
 test("cobro de demostración: un pago de otro monto no se traduce, se registra por lo que llegó", async () => {
   const { cobro } = (await crearCobro({ creditoId: "004546", montoCentavos: 30_000, medio: "qr" })).datos;
   const aviso = avisoDePago({ montoCentavos: 500, folio: cobro.folio });

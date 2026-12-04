@@ -128,7 +128,9 @@ function restaDeLaUltima(cuotas: Cuota[], aplicaciones: Aplicacion[]): number | 
  */
 function traduccionDe(destino: Destino, cuotas: Cuota[]): Traduccion | null {
   const cobro = destino.cobro;
-  if (cobro?.cobro_real_centavos) return { realCentavos: cobro.cobro_real_centavos, registrarCentavos: cobro.monto_centavos };
+  // Solo el pago que cierra el cobro se registra por su monto: si alguien vuelve a pagar el mismo QR ya pagado, ese
+  // segundo centavo se registra como lo que es.
+  if (cobro?.cobro_real_centavos && cobro.estado === "pendiente") return { realCentavos: cobro.cobro_real_centavos, registrarCentavos: cobro.monto_centavos };
   if (destino.fijo?.representa === 1) return { realCentavos: destino.fijo.monto_centavos, registrarCentavos: pendienteDeLaCuotaActual(cuotas) };
   return null;
 }
