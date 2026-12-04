@@ -188,6 +188,10 @@ superficies disjuntas para paralelizar.
     ni monto). Se corrigieron compactando en vez de esconder y se verificaron con medición propia, no con una tercera
     ronda (impeccable pide máximo dos): 1280×600 sin desbordes, guía y renglón visibles, oficina a 590/600 (10 px de
     margen, el revisor pedía 16), QR de 164 px solo en ese nivel. Celular 390×844 medido: misma secuencia, sin saltos.
+- **L20 (2026-12-04) RDD del tramo pendiente (`a625d04..bb931c2`, riesgo medio, 14 archivos):** el usuario concedió la
+  revisión ("Revisar este cambio"); `review-59c299c39f00d552` con lentes riesgo, resiliencia, legibilidad y
+  confiabilidad: **aprobada y confirmada**. Una sugerencia, sin cambio: el encabezado de `web/reglas.js` dice que no
+  depende de la página, y ahora importa `pesos` de `comun.js` (que no toca el DOM al importarse).
 - **L19 (2026-12-04):** "Sí, pasar a main". `main` avanza directo (sin commit de fusión) hasta `feat/demo-hackaton`
   con la licencia y las correcciones de la landing.
 - **L16 (2026-11-25):** "Sí, pasar a main". `main` avanza directo (sin commit de fusión) hasta `feat/demo-hackaton`,
