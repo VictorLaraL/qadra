@@ -27,7 +27,7 @@ Rama: `feat/demo-hackaton` · Entrega: igual que la demo (`main` avanza solo si 
 | ID | Specs | Ruta | Estado | Commit / evidencia |
 |---|---|---|---|---|
 | T1 | S1, S2, S3 | inline | hecho | RED: `montoARegistrar` inexistente (3) y cobros/QR fijo (5); GREEN 112/112 unitarias, 33/33 e2e, `tsc` limpio. Ajustadas con motivo: el cuadre ahora espera el centavo real, `/api/estado` dice `cobroDemoCentavos`, se quitó la prueba del tope |
-| T2 | S2 | inline | hecho | RED: `notaDeCobroDemo`/`notaDePagoDemo` inexistentes; GREEN 114/114. Revisado en el navegador (gestor, portal, pago) y en Edge sin ventana (landing: 6 tamaños sin desbordes, oficina +607 a +620 ms tras "Pagado") |
+| T2 | S2 | inline | hecho | RED: `notaDeCobroDemo`/`notaDePagoDemo` inexistentes; GREEN 114/114. Revisión `review-561815065d8e310d` aprobada; sus observaciones (comparación `<`, nota compartida, misma regla en el portal) en el commit siguiente, RED→GREEN 115/115. Revisado en el navegador (gestor, portal, pago) y en Edge sin ventana (landing: 6 tamaños sin desbordes, oficina +607 a +620 ms tras "Pagado") |
 | T3 | S2, S3 | inline | en curso | README y `docs/entrega.md` (descripción 490 palabras, instrucciones 659) |
 
 - **T1** Servidor: regla `montoARegistrar` con pruebas; migración 0003 (`cobros.cobro_real_centavos`,

@@ -3,7 +3,7 @@
 
 import { $, $$, aviso, copiar, crearApi, diaCorto, diaLargo, direccionWs, enVivo, esc, hora, isotipo, NOMBRE_DE_MEDIO, NOMBRE_DE_VISITA, pesos, plural, situacion } from "/comun.js";
 import { svgQr } from "/qr.js";
-import { etiquetaDeBarra, notaDePagoDemo } from "/reglas.js";
+import { esCobroDemo, etiquetaDeBarra, notaDePagoDemo } from "/reglas.js";
 
 const LLAVE = "qadra.clave";
 const RESALTADO_MS = 6000; // cuánto se resalta un pago recién llegado; igual que la animación .nuevo de portal.css
@@ -88,7 +88,7 @@ function cuadre() {
     comparacion = `<div class="cuadre-pey ${p.cuadra ? "bien" : "mal"}">
         <div class="cuadre-lado"><small>${p.simulado ? "pey (libro simulado)" : "pey reporta"}</small><b class="monto">${pesos(p.pey.totalCentavos)}</b><span>${plural(p.pey.pagos, "pago", "pagos")}</span></div>
         <div class="cuadre-signo">${p.cuadra ? "=" : "≠"}</div>
-        <div class="cuadre-lado"><small>${c.cobradoCentavos < c.recibidoCentavos ? "Qadra cobró (real)" : "Qadra registró"}</small><b class="monto">${pesos(p.qadra.totalCentavos)}</b><span>${plural(p.qadra.pagos, "pago", "pagos")}</span></div>
+        <div class="cuadre-lado"><small>${esCobroDemo(c.recibidoCentavos, c.cobradoCentavos) ? "Qadra cobró (real)" : "Qadra registró"}</small><b class="monto">${pesos(p.qadra.totalCentavos)}</b><span>${plural(p.qadra.pagos, "pago", "pagos")}</span></div>
         <div class="cuadre-veredicto">${
           p.cuadra
             ? '<span class="sello bien">✓ Todo cuadra</span>'
@@ -98,7 +98,7 @@ function cuadre() {
       ${detalles.length ? `<ul class="cuadre-detalles">${detalles.join("")}</ul>` : ""}
       ${p.completo ? "" : '<p class="nota">pey tiene más movimientos de los que se pudieron leer: la comparación es parcial.</p>'}
       <p class="nota">Los pagos de ejemplo de otros gestores no pasan por pey y no entran en esta comparación.</p>
-      ${c.cobradoCentavos < c.recibidoCentavos ? `<p class="nota-demo">Demostración: cada cobro real es de un centavo y se registra por el monto del cobro. Aquí se compara lo que cobró el banco, no lo registrado.</p>` : ""}`;
+      ${esCobroDemo(c.recibidoCentavos, c.cobradoCentavos) ? `<p class="nota-demo">Demostración: cada cobro real es de un centavo y se registra por el monto del cobro. Aquí se compara lo que cobró el banco, no lo registrado.</p>` : ""}`;
   }
   return `<section class="tarjeta cuadre">
     <header><h2>Cuadre del día</h2><span class="nota">${esc(diaLargo(c.dia))}</span></header>

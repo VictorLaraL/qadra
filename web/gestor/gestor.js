@@ -3,7 +3,7 @@
 
 import { $, aviso, copiar, crearApi, diaLargo, direccionWs, enVivo, esc, hora, isotipo, NOMBRE_DE_VISITA, PALOMITA, pesos, plural, situacion, sonarPagado } from "/comun.js";
 import { descargarPng, svgQr } from "/qr.js";
-import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota, notaDeCobroDemo, notaDePagoDemo } from "/reglas.js";
+import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota, htmlNotaDemo as nota, notaDeCobroDemo, notaDePagoDemo } from "/reglas.js";
 
 const app = $("#app");
 
@@ -69,8 +69,7 @@ function cinta() {
     : `<div class="cinta real">Cobros CoDi reales${demo}</div>`;
 }
 
-/** La nota del cobro de demostración, lista para la pantalla; "" si no aplica. */
-const nota = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
+
 
 function barra(titulo, { volver = false, derecha = "" } = {}) {
   return `<header class="barra">

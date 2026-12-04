@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // Reglas del navegador que no dependen de la página: se prueban aquí igual que el núcleo del servidor.
-import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esDeOtraSesion, estadoDeCuota, etiquetaDeBarra, huellaDePago, notaDeCobroDemo, notaDePagoDemo, pantallaDePago, resumenDelPago } from "../web/reglas.js";
+import { aCentavos, cuotasPagadas, destinoDeVisitaEnCola, esCobroDemo, esDeOtraSesion, estadoDeCuota, etiquetaDeBarra, htmlNotaDemo, huellaDePago, notaDeCobroDemo, notaDePagoDemo, pantallaDePago, resumenDelPago } from "../web/reglas.js";
 
 test("aCentavos del formulario: acepta pesos con o sin centavos y rechaza lo demás", () => {
   assert.equal(aCentavos("450"), 45_000);
@@ -95,6 +95,14 @@ test("cobro de demostración: la nota dice cuánto cobra el banco y por cuánto 
   assert.equal(notaDePagoDemo(36_000, 1), "Cobro real $0.01 · registrado como $360.00");
   assert.equal(notaDePagoDemo(36_000, 36_000), "", "se cobró lo mismo que se registró");
   assert.equal(notaDePagoDemo(36_000, undefined), "", "pago anterior sin dato de lo cobrado");
+  assert.equal(notaDePagoDemo(100, 500), "", "si llegó más de lo registrado no es un cobro de demostración");
+  assert.equal(esCobroDemo(36_000, 1), true);
+  assert.equal(esCobroDemo(100, 500), false);
+});
+
+test("la nota del cobro de demostración se pinta igual en todas las pantallas, con el texto escapado", () => {
+  assert.equal(htmlNotaDemo("Tu banco cobra $0.01 <b>"), '<p class="nota-demo">Tu banco cobra $0.01 &lt;b&gt;</p>');
+  assert.equal(htmlNotaDemo(""), "");
 });
 
 test("el aviso para lector de pantalla también dice el cobro real cuando es de demostración", () => {

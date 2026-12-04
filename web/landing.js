@@ -4,11 +4,11 @@
 
 import { $, aviso, crearApi, direccionWs, enVivo, esc, hora, NOMBRE_DE_MEDIO, PALOMITA, pesos, sonarPagado } from "/comun.js";
 import { descargarPng, svgQr } from "/qr.js";
-import { huellaDePago, notaDeCobroDemo, notaDePagoDemo, resumenDelPago } from "/reglas.js";
+import { htmlNotaDemo as notaDemo, huellaDePago, notaDeCobroDemo, notaDePagoDemo, resumenDelPago } from "/reglas.js";
 
 /** Lo que cobra el banco de verdad por el QR de la demo (un centavo); el monto del QR es lo que se registra. */
 const cobroReal = () => demo.qr.cobroRealCentavos ?? demo.qr.montoCentavos;
-const notaDemo = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
+
 
 const api = crearApi();
 const cuerpo = $("#td-cuerpo");

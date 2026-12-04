@@ -4,9 +4,7 @@
 
 import { $, aviso, copiar, crearApi, direccionWs, enVivo, esc, hora, PALOMITA, pesos, sonarPagado } from "/comun.js";
 import { descargarPng, svgQr } from "/qr.js";
-import { cuotasPagadas, notaDeCobroDemo, notaDePagoDemo, pantallaDePago } from "/reglas.js";
-
-const notaDemo = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
+import { cuotasPagadas, htmlNotaDemo as notaDemo, notaDeCobroDemo, notaDePagoDemo, pantallaDePago } from "/reglas.js";
 
 const CONSULTA_MS = 4000; // respaldo del canal en vivo mientras el cobro sigue abierto
 const REINTENTO_INICIAL_MS = 2000; // si la página no pudo cargar, vuelve a intentar sola, cada vez más espaciado

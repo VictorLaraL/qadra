@@ -16,7 +16,7 @@ Cobranza con CoDi para financieras: el gestor cobra en campo sin efectivo y cada
 
 | Estado | |
 |---|---|
-| Software | Desplegado en Cloudflare (Worker, D1, Durable Object y cron). 114 pruebas unitarias y 34 de punta a punta en verde |
+| Software | Desplegado en Cloudflare (Worker, D1, Durable Object y cron). 115 pruebas unitarias y 34 de punta a punta en verde |
 | Demo pública | Funcionando en **modo simulación**: recorre el camino completo (cobro, aviso firmado, conciliación y cuadre) con pagos de mentira, rotulados como simulados |
 | Pagos CoDi reales | **Pendiente.** Las bases piden una API key de pey por proyecto y la de Qadra aún no se configura. El código del cobro real está escrito contra la versión 2026-10-20 del API y pasa a cobros reales al configurar la llave, pero **todavía no se ha probado con un pago real** |
 | Cobro de demostración | Cada QR y cobro al celular de la demo cobra **$0.01 real**. Cuando llega ese pago, Qadra lo registra por el monto que mostraba el cobro (por ejemplo, $360.00) y lo aplica a las cuotas. Todas las pantallas lo dicen, y el cuadre contra pey compara lo que cobró el banco |
@@ -189,7 +189,7 @@ npm run dev                        # http://localhost:8790
 - **Pruebas:**
 
 ```bash
-npm test          # 114 pruebas unitarias: firma, lectura del aviso, conciliación, CSV, fechas, cobros, validaciones y reglas del navegador
+npm test          # 115 pruebas unitarias: firma, lectura del aviso, conciliación, CSV, fechas, cobros, validaciones y reglas del navegador
 npm run e2e       # 34 pruebas de punta a punta contra npm run dev (en otra terminal)
 npm run typecheck # tipos de TypeScript contra los bindings de Cloudflare
 ```

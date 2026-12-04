@@ -1,7 +1,7 @@
 // Reglas del navegador que no dependen de la página. Viven aparte para poder probarlas con `npm test`
 // (tests/reglas-web.test.ts), igual que el núcleo del servidor.
 
-import { pesos } from "./comun.js";
+import { esc, pesos } from "./comun.js";
 
 /** La cuota que llega por el canal en vivo solo se usa si es un número de cuota; si no, el pago queda "por revisar". */
 const cuotaValida = (cuota) => (Number.isInteger(cuota) && cuota > 0 ? cuota : null);
@@ -23,7 +23,11 @@ export function resumenDelPago(pago) {
 }
 
 /** true si el banco cobró de verdad menos de lo que se registró: un cobro de demostración. */
-const esCobroDemo = (registradoCentavos, cobradoCentavos) => Number.isInteger(cobradoCentavos) && cobradoCentavos > 0 && cobradoCentavos !== registradoCentavos;
+export const esCobroDemo = (registradoCentavos, cobradoCentavos) =>
+  Number.isInteger(cobradoCentavos) && cobradoCentavos > 0 && cobradoCentavos < registradoCentavos;
+
+/** La nota del cobro de demostración tal como se pinta en todas las pantallas; "" si no hay texto. */
+export const htmlNotaDemo = (texto) => (texto ? `<p class="nota-demo">${esc(texto)}</p>` : "");
 
 /**
  * Cobro de demostración, antes de pagar: lo que el banco cobra de verdad y por cuánto lo registra Qadra.
