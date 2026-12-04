@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compararConPey, estadoCredito, planAplicacion, type Cuota } from "../src/core/conciliacion.ts";
+import { compararConPey, estadoCredito, montoARegistrar, pendienteDeLaCuotaActual, planAplicacion, type Cuota } from "../src/core/conciliacion.ts";
 
 // Crédito de 4 cuotas semanales de $450.00. La 1 está pagada, la 2 tiene un abono de $100.00.
 const CUOTAS: Cuota[] = [
@@ -159,4 +159,20 @@ test("cuadre con pey: señala pagos que solo tiene Qadra y montos que no coincid
   assert.equal(r.cuadra, false);
   assert.deepEqual(r.faltanEnPey, [{ transactionId: "TX2", montoCentavos: 5 }]);
   assert.deepEqual(r.montosDistintos, [{ transactionId: "TX1", qadraCentavos: 100, peyCentavos: 150 }]);
+});
+
+test("cobro de demostración: un pago por exactamente el cobro real se registra por el monto del cobro", () => {
+  // El banco cobró $0.01 y el cobro decía $360.00: Qadra lo registra como $360.00.
+  assert.equal(montoARegistrar(1, { realCentavos: 1, registrarCentavos: 36_000 }), 36_000);
+});
+
+test("cobro de demostración: un pago de otro monto, o sin cobro que traducir, se registra por lo que llegó", () => {
+  assert.equal(montoARegistrar(50, { realCentavos: 1, registrarCentavos: 36_000 }), 50, "pagó otro monto: no se traduce");
+  assert.equal(montoARegistrar(36_000, null), 36_000, "cobro normal");
+  assert.equal(montoARegistrar(1, { realCentavos: 1, registrarCentavos: 0 }), 1, "no hay nada que registrar: se queda lo cobrado");
+});
+
+test("lo que falta de la cuota actual es lo de la primera cuota con saldo, o cero si el crédito ya no debe nada", () => {
+  assert.equal(pendienteDeLaCuotaActual(CUOTAS), 35_000, "la cuota 2 tiene un abono de $100.00");
+  assert.equal(pendienteDeLaCuotaActual(CUOTAS.map((c) => ({ ...c, pagadoCentavos: c.montoCentavos }))), 0);
 });

@@ -364,13 +364,14 @@ test("cuadre con pey: detecta el pago cuyo aviso se perdió, lo recupera consult
 
   corte = (await api("/api/app/corte?pey=1", { clave: JURADO })).datos;
   assert.equal(corte.pey.cuadra, false);
-  assert.deepEqual(corte.pey.faltanEnQadra, [{ transactionId: perdido.datos.transactionId, montoCentavos: 148_000 }]);
+  // pey reporta lo que cobró de verdad: con cobro de demostración, un centavo.
+  assert.deepEqual(corte.pey.faltanEnQadra, [{ transactionId: perdido.datos.transactionId, montoCentavos: 1 }]);
 
   const recuperado = await api("/api/app/corte/recuperar", { clave: JURADO, cuerpo: { transactionId: perdido.datos.transactionId } });
   assert.deepEqual([recuperado.status, recuperado.datos.duplicado, recuperado.datos.estado], [200, false, "aplicado"]);
   assert.equal((await api(`/api/app/cobros/${dos.id}`, { clave: JURADO })).datos.cobro.estado, "pagado");
   const pago = (await detalle("004546")).pagos[0];
-  assert.deepEqual([pago.transactionId, pago.recuperado], [perdido.datos.transactionId, true]);
+  assert.deepEqual([pago.transactionId, pago.recuperado, pago.montoCentavos, pago.cobradoCentavos], [perdido.datos.transactionId, true, 148_000, 1], "el pago recuperado también se registra por el monto del cobro");
 
   corte = (await api("/api/app/corte?pey=1", { clave: JURADO })).datos;
   assert.deepEqual([corte.pey.cuadra, corte.pey.qadra.pagos, corte.pey.pey.pagos], [true, 2, 2]);
@@ -435,25 +436,65 @@ test("el canal en vivo pide un boleto de un solo canal y entrega cada pago al in
 
 test("el estado público dice si la demo está en simulación, sin revelar claves ni configuración", async () => {
   const r = await api("/api/estado");
-  assert.deepEqual([r.status, r.datos.simulacion, r.datos.claveDemo, r.datos.topeCentavos], [200, true, false, 0]);
-  assert.deepEqual(Object.keys(r.datos).sort(), ["claveDemo", "financiera", "simulacion", "topeCentavos"]);
+  assert.deepEqual([r.status, r.datos.simulacion, r.datos.claveDemo, r.datos.cobroDemoCentavos], [200, true, false, 1]);
+  assert.deepEqual(Object.keys(r.datos).sort(), ["claveDemo", "cobroDemoCentavos", "financiera", "simulacion"]);
 });
 
-test("la demo pública muestra el QR fijo de un centavo sin pedir clave y cada pago se abona al crédito", async () => {
+test("la demo pública muestra el QR fijo de un centavo sin pedir clave y cada pago se registra como lo que falta de la cuota", async () => {
   const antes = await api("/api/demo");
   assert.equal(antes.status, 200, JSON.stringify(antes.datos));
-  assert.deepEqual([antes.datos.simulacion, antes.datos.qr.montoCentavos, antes.datos.qr.simulado, antes.datos.credito.id], [true, 1, true, "004512"]);
+  const cuota = antes.datos.credito.cuota;
+  const falta = cuota.montoCentavos - cuota.pagadoCentavos;
+  assert.deepEqual(
+    [antes.datos.simulacion, antes.datos.qr.cobroRealCentavos, antes.datos.qr.montoCentavos, antes.datos.qr.simulado, antes.datos.credito.id],
+    [true, 1, falta, true, "004512"],
+    "el QR cobra un centavo y dice lo que va a registrar",
+  );
   assert.equal(antes.datos.financiera.nombre, "Financiera Jacaranda");
 
   const pago = await api("/api/demo/simular", { metodo: "POST" });
   assert.deepEqual([pago.status, pago.datos.estado], [200, "aplicado"]);
   const despues = await api("/api/demo");
   assert.equal(despues.datos.pagosHoy, antes.datos.pagosHoy + 1);
-  assert.equal(despues.datos.credito.cuota.pagadoCentavos, antes.datos.credito.cuota.pagadoCentavos + 1);
-  assert.equal(despues.datos.ultimos[0].montoCentavos, 1);
+  assert.equal(despues.datos.credito.cuota.numero, cuota.numero + 1, "la cuota quedó pagada: la actual es la siguiente");
+  assert.deepEqual([despues.datos.ultimos[0].montoCentavos, despues.datos.ultimos[0].cobradoCentavos], [falta, 1]);
   assert.doesNotMatch(JSON.stringify(despues.datos), /cuentaFin|transactionId/, "la demo pública no expone datos del pagador");
   const fijo = (await detalle("004512")).pagos[0];
-  assert.deepEqual([fijo.via, fijo.montoCentavos], ["qr-fijo", 1]);
+  assert.deepEqual([fijo.via, fijo.montoCentavos, fijo.cobradoCentavos], ["qr-fijo", falta, 1]);
+});
+
+test("cobro de demostración: el cobro de $500.00 se pide a pey por un centavo y su pago se registra por $500.00", async () => {
+  const antes = await detalle("004546");
+  const actual = antes.credito.estado.cuotaActual;
+  const r = await crearCobro({ creditoId: "004546", montoCentavos: 50_000, medio: "qr" });
+  assert.equal(r.status, 201, JSON.stringify(r.datos));
+  const { cobro } = r.datos;
+  assert.deepEqual([cobro.montoCentavos, cobro.cobroRealCentavos], [50_000, 1]);
+
+  const simulado = await api("/api/app/simular", { clave: JURADO, cuerpo: { tipo: "cobro", cobroId: cobro.id } });
+  assert.equal(simulado.status, 200, JSON.stringify(simulado.datos));
+  const pago = (await detalle("004546")).pagos.find((p) => p.transactionId === simulado.datos.transactionId) as Record<string, any>;
+  assert.deepEqual([pago.montoCentavos, pago.cobradoCentavos, pago.estado], [50_000, 1, "aplicado"]);
+  assert.equal(cuota((await detalle("004546")).cuotas, actual.numero).pagadoCentavos, actual.pagadoCentavos + 50_000);
+
+  const recibo = (await api(`/api/app/cobros/${cobro.id}`, { clave: JURADO })).datos.recibo;
+  assert.deepEqual([recibo.montoCentavos, recibo.cobradoCentavos], [50_000, 1], "el recibo dice lo registrado y lo cobrado");
+  // Contra pey se compara lo cobrado de verdad: un centavo contra un centavo, así que este pago no aparece como diferencia.
+  // (No se pide que todo el día cuadre: las pruebas anteriores mandan avisos directos que no pasan por el libro de pey.)
+  const corte = (await api("/api/app/corte?pey=1", { clave: JURADO })).datos;
+  const tx = simulado.datos.transactionId;
+  const diferencias = [...corte.pey.faltanEnQadra, ...corte.pey.faltanEnPey, ...corte.pey.montosDistintos].map((d: { transactionId: string }) => d.transactionId);
+  assert.ok(!diferencias.includes(tx), "el pago de demostración cuadra contra pey");
+  assert.ok(corte.cobradoCentavos < corte.recibidoCentavos, "el corte dice cuánto llegó de verdad: menos que lo registrado");
+});
+
+test("cobro de demostración: un pago de otro monto no se traduce, se registra por lo que llegó", async () => {
+  const { cobro } = (await crearCobro({ creditoId: "004546", montoCentavos: 30_000, medio: "qr" })).datos;
+  const aviso = avisoDePago({ montoCentavos: 500, folio: cobro.folio });
+  const r = await enviarAviso(SECRETO, aviso);
+  assert.deepEqual(await r.json(), { ok: true, duplicado: false, estado: "aplicado", motivo: null });
+  const pago = (await detalle("004546")).pagos.find((p) => p.transactionId === aviso.transactionId) as Record<string, any>;
+  assert.deepEqual([pago.montoCentavos, pago.cobradoCentavos], [500, 500]);
 });
 
 test("la página de pago se abre con el link del cobro, no muestra el nombre del acreditado y entrega el recibo", async () => {

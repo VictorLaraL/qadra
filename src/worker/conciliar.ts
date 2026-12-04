@@ -7,7 +7,7 @@
 // - Una cuota nunca queda pagada de más: si dos pagos compiten por la misma cuota, el CHECK de la tabla rechaza al
 //   segundo y este se vuelve a calcular con el estado nuevo.
 
-import { planAplicacion, type Aplicacion, type Cuota } from "../core/conciliacion.ts";
+import { montoARegistrar, pendienteDeLaCuotaActual, planAplicacion, type Aplicacion, type Cuota, type Traduccion } from "../core/conciliacion.ts";
 import type { PagoRecibido } from "../core/pagos.ts";
 import { generarId } from "../core/tokens.ts";
 import { cuotasDe } from "./db.ts";
@@ -22,6 +22,8 @@ export interface FilaCobro {
   token: string;
   credito_id: string;
   monto_centavos: number;
+  /** Lo que pey cobra de verdad (cobro de demostración); null = monto_centavos. */
+  cobro_real_centavos: number | null;
   medio: "qr" | "push";
   estado: "pendiente" | "pagado";
   pey_id: string | null;
@@ -52,7 +54,10 @@ export interface PagoConciliado {
   demo: boolean;
   cobroId: string | null;
   cobroToken: string | null;
+  /** Lo registrado: lo que se reparte entre las cuotas. En un cobro de demostración, el monto que mostraba el cobro. */
   montoCentavos: number;
+  /** Lo que llegó de verdad del banco (en un cobro de demostración, un centavo). */
+  cobradoCentavos: number;
   aplicadoCentavos: number;
   excedenteCentavos: number;
   aplicaciones: Aplicacion[];
@@ -67,6 +72,8 @@ export interface PagoConciliado {
 interface Destino {
   via: ViaPago;
   cobro: FilaCobro | null;
+  /** El QR fijo que recibió el pago, si fue un QR fijo. */
+  fijo: { monto_centavos: number; representa: number } | null;
   creditoId: string | null;
 }
 
@@ -90,16 +97,16 @@ async function identificar(db: D1Database, pago: PagoRecibido): Promise<Destino>
     )
     .bind(peyId, cobroId, folio)
     .first<FilaCobro>();
-  if (cobro) return { via: "cobro", cobro, creditoId: cobro.credito_id };
+  if (cobro) return { via: "cobro", cobro, fijo: null, creditoId: cobro.credito_id };
 
   if (pago.tipo === "qr") {
     const fijo = await db
-      .prepare("SELECT credito_id FROM qr_fijos WHERE pey_id = ?1 OR folio = ?2 ORDER BY (pey_id IS ?1) DESC LIMIT 1")
+      .prepare("SELECT credito_id, monto_centavos, representa FROM qr_fijos WHERE pey_id = ?1 OR folio = ?2 ORDER BY (pey_id IS ?1) DESC LIMIT 1")
       .bind(pago.codiQrId, folio)
-      .first<{ credito_id: string }>();
-    if (fijo) return { via: "qr-fijo", cobro: null, creditoId: fijo.credito_id };
+      .first<{ credito_id: string; monto_centavos: number; representa: number }>();
+    if (fijo) return { via: "qr-fijo", cobro: null, fijo, creditoId: fijo.credito_id };
   }
-  return { via: "sin-referencia", cobro: null, creditoId: null };
+  return { via: "sin-referencia", cobro: null, fijo: null, creditoId: null };
 }
 
 const INTENTOS = 4;
@@ -116,7 +123,20 @@ function restaDeLaUltima(cuotas: Cuota[], aplicaciones: Aplicacion[]): number | 
 }
 
 /**
+ * Cobro de demostración: qué monto representa el pago que llegó. Un cobro con cobro real registra su propio monto; un
+ * QR fijo que "representa" registra lo que falta de la cuota actual. Sin eso, no hay traducción.
+ */
+function traduccionDe(destino: Destino, cuotas: Cuota[]): Traduccion | null {
+  const cobro = destino.cobro;
+  if (cobro?.cobro_real_centavos) return { realCentavos: cobro.cobro_real_centavos, registrarCentavos: cobro.monto_centavos };
+  if (destino.fijo?.representa === 1) return { realCentavos: destino.fijo.monto_centavos, registrarCentavos: pendienteDeLaCuotaActual(cuotas) };
+  return null;
+}
+
+/**
  * Registra y aplica un pago. Si ya estaba registrado, regresa `nuevo: false` y no cambia nada.
+ * En un cobro de demostración, el pago (un centavo) se registra por el monto que representa; lo cobrado de verdad se
+ * guarda aparte (`cobrado_centavos`) para el cuadre contra pey.
  * `creditoId` indica el crédito sin buscar referencias: solo lo usan los pagos de ejemplo de la demo.
  */
 export async function conciliarPago(
@@ -125,7 +145,7 @@ export async function conciliarPago(
   opciones: { origen: OrigenPago; recuperado?: boolean; creditoId?: string; ahora?: Date },
 ): Promise<PagoConciliado> {
   const ahora = (opciones.ahora ?? new Date()).toISOString();
-  const destino: Destino = opciones.creditoId ? { via: "cobro", cobro: null, creditoId: opciones.creditoId } : await identificar(db, pago);
+  const destino: Destino = opciones.creditoId ? { via: "cobro", cobro: null, fijo: null, creditoId: opciones.creditoId } : await identificar(db, pago);
   const datosCredito = destino.creditoId
     ? await db
         .prepare("SELECT id, acreditado, gestor_id, demo FROM creditos WHERE id = ?")
@@ -138,7 +158,9 @@ export async function conciliarPago(
 
   for (let intento = 1; ; intento++) {
     const cuotas = creditoId ? await cuotasDe(db, creditoId) : [];
-    const plan = creditoId ? planAplicacion(cuotas, pago.montoCentavos) : { aplicaciones: [], aplicadoCentavos: 0, excedenteCentavos: pago.montoCentavos };
+    // Se calcula en cada intento: si otro pago movió la cuota, lo que falta de ella también cambió.
+    const registrado = creditoId ? montoARegistrar(pago.montoCentavos, traduccionDe(destino, cuotas)) : pago.montoCentavos;
+    const plan = creditoId ? planAplicacion(cuotas, registrado) : { aplicaciones: [], aplicadoCentavos: 0, excedenteCentavos: registrado };
     const motivo: MotivoExcepcion | null = !creditoId ? "sin-identificar" : plan.excedenteCentavos > 0 ? "excedente" : null;
     const estado = motivo ? "excepcion" : "aplicado";
     const via: ViaPago = creditoId ? destino.via : "sin-referencia";
@@ -152,9 +174,9 @@ export async function conciliarPago(
         .bind(pago.transactionId, reclamo, pago.montoCentavos, opciones.origen, pago.fechaPago),
       db
         .prepare(
-          `INSERT INTO pagos (transaction_id, webhook_id, medio, via, cobro_id, credito_id, gestor_id, monto_centavos, aplicado_centavos, estado,
-             motivo, concepto, num_ref, clave_rastreo, banco, cuenta_fin, origen, recuperado, fecha_pago, recibido_en)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${reclamado}
+          `INSERT INTO pagos (transaction_id, webhook_id, medio, via, cobro_id, credito_id, gestor_id, monto_centavos, cobrado_centavos, aplicado_centavos,
+             estado, motivo, concepto, num_ref, clave_rastreo, banco, cuenta_fin, origen, recuperado, fecha_pago, recibido_en)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${reclamado}
            ON CONFLICT (transaction_id) DO NOTHING`,
         )
         .bind(
@@ -165,6 +187,7 @@ export async function conciliarPago(
           destino.cobro?.id ?? null,
           creditoId,
           destino.cobro?.gestor_id ?? datosCredito?.gestor_id ?? null,
+          registrado,
           pago.montoCentavos,
           plan.aplicadoCentavos,
           estado,
@@ -224,7 +247,8 @@ export async function conciliarPago(
       demo: datosCredito?.demo === 1,
       cobroId: creditoId ? (destino.cobro?.id ?? null) : null,
       cobroToken: creditoId ? (destino.cobro?.token ?? null) : null,
-      montoCentavos: pago.montoCentavos,
+      montoCentavos: registrado,
+      cobradoCentavos: pago.montoCentavos,
       aplicadoCentavos: plan.aplicadoCentavos,
       excedenteCentavos: plan.excedenteCentavos,
       aplicaciones: plan.aplicaciones,

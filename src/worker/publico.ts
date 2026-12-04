@@ -1,7 +1,7 @@
 // Rutas públicas (sin clave): la demo en vivo de la landing y la página de pago que recibe el acreditado.
 //
 // GET  /api/estado                  modo de la demo (simulación o cobros reales) para la pantalla de entrada
-// GET  /api/demo                    crédito de la demo, su QR fijo de un centavo y los últimos pagos (sin datos del pagador)
+// GET  /api/demo                    crédito de la demo, su QR fijo de un centavo (que registra la cuota) y los últimos pagos
 // GET  /api/demo/en-vivo            WebSocket: avisa cada pago al QR de la demo
 // POST /api/demo/simular            solo en simulación: paga el QR de la demo
 // GET  /api/pago/:token             un cobro, para quien tiene su link: monto, QR, estado y recibo
@@ -15,14 +15,18 @@ import { enmascararRastreo } from "../core/validaciones.ts";
 import { asegurarQrFijo, cobroPorToken, estadoDelCobro, reciboDelCobro, type FilaQrFijo } from "./cobros.ts";
 import { credito, cuotasDe } from "./db.ts";
 import type { Canal } from "./difusor.ts";
-import { claveDemoActiva, modoSimulacion, topeDemo } from "./entorno.ts";
+import { qrFijoVisible } from "./consultas.ts";
+import { claveDemoActiva, cobroDemo, modoSimulacion } from "./entorno.ts";
 import type { Avisador } from "./eventos.ts";
 import { json, log } from "./http.ts";
 import { ErrorPey } from "./pey.ts";
 import { ponerAlDia } from "./semilla.ts";
 import { limiteDeSimulacion, pagoDelCobro, simularPago, SOLO_SIMULACION } from "./simular.ts";
 
-/** Monto del QR fijo de la demo pública: un centavo, para que cualquiera lo pruebe con su banco. */
+/**
+ * Lo que cobra el QR fijo de la demo pública: un centavo, para que cualquiera lo pruebe con su banco. Con cobro de
+ * demostración, cada pago se registra como lo que falta de la cuota actual del crédito de ejemplo.
+ */
 const MONTO_DEMO_CENTAVOS = 1;
 const TOKEN_DE_COBRO = /^[A-Za-z0-9_-]{32}$/;
 
@@ -33,7 +37,8 @@ let ultimoFallo = { cuando: 0, mensaje: "" };
 async function qrDeLaDemo(env: Env): Promise<{ fijo: FilaQrFijo | null; error: string | null }> {
   if (Date.now() - ultimoFallo.cuando < PAUSA_TRAS_FALLO_MS) return { fijo: null, error: ultimoFallo.mensaje };
   try {
-    return { fijo: await asegurarQrFijo(env, CREDITO_DEMO, MONTO_DEMO_CENTAVOS), error: null };
+    const demo = cobroDemo(env);
+    return { fijo: await asegurarQrFijo(env, CREDITO_DEMO, demo > 0 ? demo : MONTO_DEMO_CENTAVOS, { representa: demo > 0 }), error: null };
   } catch (error) {
     // Sin API key (y sin simulación) o con pey caído: la landing lo dice en lugar de romperse.
     log("demo_sin_qr", { mensaje: error instanceof Error ? error.message : String(error) });
@@ -55,7 +60,7 @@ async function demo(env: Env): Promise<Response> {
     env.DB.batch([
       env.DB
         .prepare(
-          `SELECT monto_centavos, medio, banco, clave_rastreo, fecha_pago, origen FROM pagos
+          `SELECT monto_centavos, COALESCE(cobrado_centavos, monto_centavos) AS cobrado_centavos, medio, banco, clave_rastreo, fecha_pago, origen FROM pagos
            WHERE credito_id = ? AND via = 'qr-fijo' ORDER BY recibido_en DESC LIMIT 5`,
         )
         .bind(CREDITO_DEMO),
@@ -64,7 +69,7 @@ async function demo(env: Env): Promise<Response> {
     ]),
   ]);
   const [ultimos, hoyN, reales] = consultas as [
-    D1Result<{ monto_centavos: number; medio: string; banco: string | null; clave_rastreo: string | null; fecha_pago: string; origen: string }>,
+    D1Result<{ monto_centavos: number; cobrado_centavos: number; medio: string; banco: string | null; clave_rastreo: string | null; fecha_pago: string; origen: string }>,
     D1Result<{ n: number }>,
     D1Result<{ n: number }>,
   ];
@@ -84,12 +89,13 @@ async function demo(env: Env): Promise<Response> {
       cuotasTotales: estado.cuotasTotales,
       cuota: estado.cuotaActual,
     },
-    qr: fijo?.qr_string ? { qrString: fijo.qr_string, montoCentavos: fijo.monto_centavos, simulado: fijo.simulado === 1 } : null,
+    qr: fijo?.qr_string ? qrFijoVisible(fijo, estado.cuotaActual?.pendienteCentavos ?? null) : null,
     aviso: fijo?.qr_string ? null : (error ?? "El QR de la demo se está preparando. Vuelve a cargar en unos segundos."),
     pagosHoy: hoyN.results[0].n,
     pagosReales: reales.results[0].n,
     ultimos: ultimos.results.map((p) => ({
       montoCentavos: p.monto_centavos,
+      cobradoCentavos: p.cobrado_centavos,
       medio: p.medio,
       banco: p.banco,
       claveRastreo: enmascararRastreo(p.clave_rastreo),
@@ -119,6 +125,7 @@ async function verPago(env: Env, token: string): Promise<Response> {
       // Solo el número de crédito: la página de pago no muestra el nombre del acreditado.
       creditoId: cobro.credito_id,
       montoCentavos: cobro.monto_centavos,
+      cobroRealCentavos: cobro.cobro_real_centavos,
       medio: cobro.medio,
       estado: estadoDelCobro(cobro),
       qrString: cobro.qr_string,
@@ -146,7 +153,7 @@ export async function manejarPublico(request: Request, env: Env, url: URL, avisa
 
   // Lo mínimo para pintar la pantalla de entrada: si la demo está en simulación y si se entra con la clave "demo".
   if (ruta === "/api/estado" && metodo === "GET") {
-    return json({ simulacion: modoSimulacion(env), claveDemo: claveDemoActiva(env), topeCentavos: topeDemo(env), financiera: FINANCIERA });
+    return json({ simulacion: modoSimulacion(env), claveDemo: claveDemoActiva(env), cobroDemoCentavos: cobroDemo(env), financiera: FINANCIERA });
   }
   if (ruta === "/api/demo/en-vivo" && metodo === "GET") return conectar("demo");
   if (ruta === "/api/demo" && metodo === "GET") {

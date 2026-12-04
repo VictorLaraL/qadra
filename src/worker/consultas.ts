@@ -13,7 +13,10 @@ export interface FilaPago {
   cobro_id: string | null;
   credito_id: string | null;
   gestor_id: string | null;
+  /** Lo registrado (lo que se reparte entre las cuotas). */
   monto_centavos: number;
+  /** Lo que llegó de verdad del banco; null en pagos anteriores al cobro de demostración (= monto_centavos). */
+  cobrado_centavos: number | null;
   aplicado_centavos: number;
   estado: "aplicado" | "excepcion";
   motivo: string | null;
@@ -58,6 +61,7 @@ export function pagoVisible(p: FilaPago, cuotas: CuotasPorPago, rol: Rol, extra:
     gestorId: p.gestor_id,
     cobroId: p.cobro_id,
     montoCentavos: p.monto_centavos,
+    cobradoCentavos: p.cobrado_centavos ?? p.monto_centavos,
     aplicadoCentavos: p.aplicado_centavos,
     excedenteCentavos: p.monto_centavos - p.aplicado_centavos,
     medio: p.medio,
@@ -73,6 +77,20 @@ export function pagoVisible(p: FilaPago, cuotas: CuotasPorPago, rol: Rol, extra:
     fechaPago: p.fecha_pago,
     resueltoEn: p.resuelto_en,
     cuotas: cuotas.get(p.transaction_id) ?? [],
+  };
+}
+
+/**
+ * Un QR fijo listo para mostrar. `montoCentavos` es lo que se registra por cada pago: la cuota pendiente si el QR es de
+ * demostración (y entonces `cobroRealCentavos` dice lo que cobra el banco), o lo que cobra si es un QR normal.
+ */
+export function qrFijoVisible(fijo: { qr_string: string | null; monto_centavos: number; simulado: number; representa: number }, pendienteCentavos: number | null) {
+  const representa = fijo.representa === 1;
+  return {
+    qrString: fijo.qr_string,
+    montoCentavos: representa ? (pendienteCentavos ?? 0) : fijo.monto_centavos,
+    cobroRealCentavos: representa ? fijo.monto_centavos : null,
+    simulado: fijo.simulado === 1,
   };
 }
 
@@ -93,10 +111,14 @@ export async function detalleDeCredito(db: D1Database, id: string, hoy: string, 
       .bind(id)
       .all<{ id: string; resultado: string; nota: string | null; promesa_fecha: string | null; promesa_centavos: number | null; origen: string; creado_en: string; gestor: string | null }>(),
     fila.gestor_id ? db.prepare("SELECT nombre FROM gestores WHERE id = ?").bind(fila.gestor_id).first<{ nombre: string }>() : null,
-    db.prepare("SELECT qr_string, monto_centavos, simulado FROM qr_fijos WHERE credito_id = ? AND pey_id IS NOT NULL").bind(id).first<{ qr_string: string; monto_centavos: number; simulado: number }>(),
+    db
+      .prepare("SELECT qr_string, monto_centavos, simulado, representa FROM qr_fijos WHERE credito_id = ? AND pey_id IS NOT NULL")
+      .bind(id)
+      .first<{ qr_string: string; monto_centavos: number; simulado: number; representa: number }>(),
   ]);
 
   const porPago = agruparAplicaciones(aplicaciones.results);
+  const estado = estadoCredito(cuotas, hoy);
   return {
     credito: {
       id: fila.id,
@@ -110,7 +132,7 @@ export async function detalleDeCredito(db: D1Database, id: string, hoy: string, 
       // El celular nunca sale completo: la app pide usar "el celular registrado" y el servidor lo pone.
       telefono: enmascararTelefono(fila.telefono),
       demo: fila.demo === 1,
-      estado: estadoCredito(cuotas, hoy),
+      estado,
     },
     cuotas,
     pagos: pagos.results.map((p) => pagoVisible(p, porPago, rol, { acreditado: fila.acreditado })),
@@ -124,6 +146,6 @@ export async function detalleDeCredito(db: D1Database, id: string, hoy: string, 
       origen: g.origen,
       creadoEn: g.creado_en,
     })),
-    qrFijo: qrFijo ? { qrString: qrFijo.qr_string, montoCentavos: qrFijo.monto_centavos, simulado: qrFijo.simulado === 1 } : null,
+    qrFijo: qrFijo ? qrFijoVisible(qrFijo, estado.cuotaActual?.pendienteCentavos ?? null) : null,
   };
 }

@@ -42,7 +42,7 @@ export interface SolicitudCobro {
  * @param limites.saldoCentavos Saldo del crédito: no se cobra más de lo que se debe.
  * @param limites.topeCentavos Tope por cobro de la demo pública (0 = sin tope).
  */
-export function validarCobro(e: unknown, limites: { saldoCentavos: number; topeCentavos: number }): Resultado<SolicitudCobro> {
+export function validarCobro(e: unknown, limites: { saldoCentavos: number }): Resultado<SolicitudCobro> {
   if (!esObjeto(e)) return { ok: false, error: "Faltan los datos del cobro." };
   const creditoId = idCredito(e.creditoId);
   if (!creditoId) return { ok: false, error: "Falta el número de crédito." };
@@ -54,9 +54,6 @@ export function validarCobro(e: unknown, limites: { saldoCentavos: number; topeC
   }
   if (monto > limites.saldoCentavos) {
     return { ok: false, error: `El monto es mayor que el saldo del crédito (${pesos(limites.saldoCentavos)}).` };
-  }
-  if (limites.topeCentavos > 0 && monto > limites.topeCentavos) {
-    return { ok: false, error: `En la demo pública cada cobro real tiene un tope de ${pesos(limites.topeCentavos)}.` };
   }
 
   let telefono: string | null = null;

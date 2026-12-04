@@ -35,8 +35,9 @@
     // 1 = si todavía no hay PEY_API_KEY, los cobros son simulados y se rotulan como SIMULADO.
     // En cuanto se configura PEY_API_KEY, la simulación se apaga sola.
     "SIMULACION": "1",
-    // Tope de cada cobro real en la demo pública, en centavos (100 = $1.00). 0 = sin tope.
-    "TOPE_DEMO_CENTAVOS": "100",
+    // Cobro de demostración, en centavos: cada QR y cobro al celular cobra esto de verdad (1 = $0.01) y Qadra registra
+    // el pago por el monto que muestra el cobro. Todas las pantallas lo dicen. 0 = cobros por el monto completo.
+    "COBRO_DEMO_CENTAVOS": "1",
     // 1 = bloquea cobros y gestiones fuera del horario de 7:00 a 22:00 (CONDUSEF). En la demo solo se avisa.
     "HORARIO_ESTRICTO": "0"
   },

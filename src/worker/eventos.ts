@@ -19,6 +19,7 @@ export function eventoDePago(p: PagoConciliado) {
     gestorId: p.gestorId,
     cobroId: p.cobroId,
     montoCentavos: p.montoCentavos,
+    cobradoCentavos: p.cobradoCentavos,
     aplicadoCentavos: p.aplicadoCentavos,
     excedenteCentavos: p.excedenteCentavos,
     estado: p.estado,
@@ -42,6 +43,7 @@ export function reciboDePago(p: PagoConciliado) {
     tipo: "cobro",
     estado: "pagado",
     montoCentavos: p.montoCentavos,
+    cobradoCentavos: p.cobradoCentavos,
     medio: p.medio,
     cuotas: p.aplicaciones,
     restaCuotaCentavos: p.restaCuotaCentavos,
@@ -57,6 +59,7 @@ export function eventoPublico(p: PagoConciliado) {
   return {
     tipo: "pago",
     montoCentavos: p.montoCentavos,
+    cobradoCentavos: p.cobradoCentavos,
     medio: p.medio,
     banco: p.banco,
     cuota: p.aplicaciones.at(-1)?.numero ?? null,

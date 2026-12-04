@@ -67,7 +67,7 @@ const INDIVIDUAL = "Individual quincenal";
 
 const CARTERA: Record<string, Fila[]> = {
   g1: [
-    ["004512", "Rosa M.", GRUPAL, "Las Flores", "Chuburná", "Calle 21 #104 x 18 y 20", 450, 16, 7, "semanal", 0],
+    ["004512", "Rosa M.", GRUPAL, "Las Flores", "Chuburná", "Calle 21 #104 x 18 y 20", 450, 40, 7, "semanal", 0],
     ["004518", "Lupita C.", GRUPAL, "Las Flores", "Chuburná", "Calle 23 #88 x 20 y 22", 450, 16, 7, "semanal", 0],
     ["004527", "Carmen V.", GRUPAL, "Las Flores", "Chuburná", "Calle 19 #130 x 24 y 26", 380, 16, 6, "semanal", -7],
     ["004533", "Jorge P.", INDIVIDUAL, null, "Francisco de Montejo", "Calle 51 #312 x 46 y 48", 1250, 12, 4, "quincenal", 0],

@@ -45,9 +45,18 @@ function enteroNoNegativo(valor: unknown): number {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-/** Tope por cobro real de la demo pública, en centavos (0 = sin tope). En simulación no hay tope: no es dinero real. */
-export function topeDemo(env: Env): number {
-  return modoSimulacion(env) ? 0 : enteroNoNegativo(env.TOPE_DEMO_CENTAVOS);
+/**
+ * Cobro de demostración, en centavos (0 = apagado). Con un valor, cada QR y cobro al celular se pide a pey por ese
+ * monto (un centavo) y el pago se registra por el monto que muestra el cobro. Aplica también en simulación, para que
+ * la demo se vea igual con o sin cuenta de pey.
+ */
+export function cobroDemo(env: Env): number {
+  return enteroNoNegativo(env.COBRO_DEMO_CENTAVOS);
+}
+
+/** true si hay cuenta de pey: los cobros y QR fijos se crean de verdad en pey (no simulados). */
+export function peyConfigurado(env: Env): boolean {
+  return Boolean(env.PEY_API_KEY);
 }
 
 /** true si los cobros y las visitas fuera de 7:00 a 22:00 se bloquean en lugar de solo avisar. */

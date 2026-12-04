@@ -296,6 +296,8 @@ export interface Corte {
   /** Dinero recibido que todavía no está aplicado a un crédito (excepciones). */
   porRevisarCentavos: number;
   excepciones: number;
+  /** Lo que llegó de verdad de los bancos. Con cobro de demostración es menor que lo recibido (un centavo por pago). */
+  cobradoCentavos: number;
   /** Comparación contra lo que reporta pey. Solo se calcula cuando se pide. */
   pey?: Cuadre & { completo: boolean; simulado: boolean };
 }
@@ -310,13 +312,14 @@ export async function corteDelDia(env: Env, hoy: string, opciones: { conPey: boo
   const [totales, propios] = (await env.DB.batch([
     env.DB.prepare(
       `SELECT COUNT(*) AS pagos, COALESCE(SUM(monto_centavos), 0) AS recibido, COALESCE(SUM(aplicado_centavos), 0) AS aplicado,
-              COALESCE(SUM(CASE WHEN estado = 'excepcion' THEN 1 ELSE 0 END), 0) AS excepciones
+              COALESCE(SUM(CASE WHEN estado = 'excepcion' THEN 1 ELSE 0 END), 0) AS excepciones,
+              COALESCE(SUM(COALESCE(cobrado_centavos, monto_centavos)), 0) AS cobrado
        FROM pagos WHERE fecha_pago >= ?`,
     ).bind(desde),
-    // Los pagos de ejemplo no pasan por pey: no entran en la comparación.
-    env.DB.prepare("SELECT transaction_id, monto_centavos FROM pagos WHERE fecha_pago >= ? AND origen <> 'ejemplo'").bind(desde),
+    // Los pagos de ejemplo no pasan por pey: no entran en la comparación. Contra pey se compara lo cobrado de verdad.
+    env.DB.prepare("SELECT transaction_id, COALESCE(cobrado_centavos, monto_centavos) AS monto_centavos FROM pagos WHERE fecha_pago >= ? AND origen <> 'ejemplo'").bind(desde),
   ])) as [
-    D1Result<{ pagos: number; recibido: number; aplicado: number; excepciones: number }>,
+    D1Result<{ pagos: number; recibido: number; aplicado: number; excepciones: number; cobrado: number }>,
     D1Result<{ transaction_id: string; monto_centavos: number }>,
   ];
 
@@ -328,6 +331,7 @@ export async function corteDelDia(env: Env, hoy: string, opciones: { conPey: boo
     aplicadoCentavos: t.aplicado,
     porRevisarCentavos: t.recibido - t.aplicado,
     excepciones: t.excepciones,
+    cobradoCentavos: t.cobrado,
   };
   if (opciones.conPey) {
     const { transacciones, completo } = await listarTransacciones(env, Math.floor(Date.parse(desde) / 1000));
@@ -348,6 +352,7 @@ export const COLUMNAS_DE_PAGOS = [
   "cuota",
   "monto_aplicado",
   "monto_pago",
+  "monto_cobrado",
   "medio",
   "folio",
   "clave_rastreo",
@@ -378,6 +383,8 @@ export async function pagosParaExportar(db: D1Database, rol: Rol, ahora = new Da
       p.cuota_numero,
       decimal(p.aplicado_a_cuota),
       decimal(p.monto_centavos),
+      // Lo que llegó del banco: en un cobro de demostración, un centavo aunque el pago se registre por más.
+      decimal(p.cobrado_centavos ?? p.monto_centavos),
       p.medio === "pn" ? "CoDi push" : "CoDi QR",
       p.num_ref,
       rol === "admin" ? p.clave_rastreo : enmascararRastreo(p.clave_rastreo),

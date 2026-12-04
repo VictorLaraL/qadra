@@ -36,9 +36,9 @@ import { firmarBoleto, generarId, verificarBoleto } from "../core/tokens.ts";
 import { esIdCredito, paginaPedida, validarCobro, validarGestion } from "../core/validaciones.ts";
 import { asegurarQrFijo, cobroPorId, cobroVisible, crearCobro, estadoDelCobro, reciboDelCobro, resumenDelCobro, VIGENCIA_SEG } from "./cobros.ts";
 import { conciliarPago, resolverExcepcion } from "./conciliar.ts";
-import { detalleDeCredito } from "./consultas.ts";
+import { detalleDeCredito, qrFijoVisible } from "./consultas.ts";
 import { credito, cuotasDe, gestores, sentenciasDeCartera, type CreditoPorCargar } from "./db.ts";
-import { horarioEstricto, modoSimulacion, rolDe, secretoBoletos, topeDemo, type Rol } from "./entorno.ts";
+import { cobroDemo, horarioEstricto, modoSimulacion, rolDe, secretoBoletos, type Rol } from "./entorno.ts";
 import type { Avisador } from "./eventos.ts";
 import { json, leerJson, leerTextoLimitado, log } from "./http.ts";
 import { limiteGlobal, limitePorPersona, LIMITES } from "./limites.ts";
@@ -98,7 +98,8 @@ async function sesion({ env, rol }: Contexto): Promise<Response> {
   return json({
     rol,
     simulacion: modoSimulacion(env),
-    topeCentavos: topeDemo(env),
+    // Cobro de demostración: cada cobro real es de este monto (un centavo) y se registra por el monto elegido.
+    cobroDemoCentavos: cobroDemo(env),
     vigenciaSeg: VIGENCIA_SEG,
     hoy: diaCdmx(),
     financiera: FINANCIERA,
@@ -149,7 +150,7 @@ async function nuevoCobro({ request, env, url }: Contexto): Promise<Response> {
 
   // "Usar el celular registrado": el número lo pone el servidor, la app nunca lo recibe completo.
   const telefono = datos.telefonoRegistrado === true ? fila.telefono : datos.telefono;
-  const solicitud = validarCobro({ ...datos, creditoId, telefono }, { saldoCentavos, topeCentavos: topeDemo(env) });
+  const solicitud = validarCobro({ ...datos, creditoId, telefono }, { saldoCentavos });
   if (!solicitud.ok) return json({ error: solicitud.error }, 400);
   if (horarioEstricto(env) && !dentroDeHorario()) return json({ error: FUERA_DE_HORARIO }, 403);
 
@@ -293,14 +294,13 @@ async function qrFijo({ env, rol }: Contexto, creditoId: string): Promise<Respon
   if (!fila) return json({ error: "No existe ese crédito." }, 404);
   const actual = estadoCredito(await cuotasDe(env.DB, creditoId), diaCdmx()).cuotaActual;
   if (!actual) return json({ error: "Ese crédito ya está liquidado." }, 409);
-  // El QR fijo lleva el monto de la cuota; en la demo pública, sin pasar del tope.
-  const tope = topeDemo(env);
-  const monto = tope > 0 ? Math.min(actual.montoCentavos, tope) : actual.montoCentavos;
+  // El QR fijo cobra la cuota. Con cobro de demostración cobra un centavo y cada pago se registra como la cuota actual.
+  const demo = cobroDemo(env);
   return conPey(
     async () => {
-      const fijo = await asegurarQrFijo(env, creditoId, monto);
+      const fijo = await asegurarQrFijo(env, creditoId, demo > 0 ? demo : actual.montoCentavos, { representa: demo > 0 });
       if (!fijo?.qr_string) return json({ error: "El QR se está creando. Intenta en unos segundos." }, 409);
-      return json({ qrFijo: { qrString: fijo.qr_string, montoCentavos: fijo.monto_centavos, simulado: fijo.simulado === 1 } });
+      return json({ qrFijo: qrFijoVisible(fijo, actual.pendienteCentavos) });
     },
     { accion: "qr-fijo", credito: creditoId },
   );

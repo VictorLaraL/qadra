@@ -137,7 +137,7 @@ test("la regla del número de crédito y del celular es la misma al importar y a
   ];
   for (const [id, valido] of casos) {
     const importado = validarCartera([ENCABEZADO, FILA.replace("004512", id)].join("\n"), HOY).ok;
-    const cobrable = validarCobro({ creditoId: id, montoCentavos: 1, medio: "qr" }, { saldoCentavos: 1, topeCentavos: 0 }).ok;
+    const cobrable = validarCobro({ creditoId: id, montoCentavos: 1, medio: "qr" }, { saldoCentavos: 1 }).ok;
     assert.deepEqual([importado, cobrable], [valido, valido], id);
   }
   const conCelular = validarCartera([ENCABEZADO, FILA.replace("9991234567", "999 123-4567")].join("\n"), HOY);

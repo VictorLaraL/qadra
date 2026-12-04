@@ -5,6 +5,7 @@ import { pesos } from "../core/dinero.ts";
 import { generarFolio, generarId, generarToken } from "../core/tokens.ts";
 import { enmascararRastreo, type SolicitudCobro } from "../core/validaciones.ts";
 import type { FilaCobro } from "./conciliar.ts";
+import { cobroDemo, peyConfigurado } from "./entorno.ts";
 import { crearQr, enviarPush, ErrorPey } from "./pey.ts";
 
 /** Vigencia de un cobro, en segundos. pey exige al menos 360. */
@@ -34,6 +35,8 @@ export function cobroVisible(cobro: FilaCobro, ahora = new Date()) {
     token: cobro.token,
     creditoId: cobro.credito_id,
     montoCentavos: cobro.monto_centavos,
+    /** Lo que cobra el banco de verdad si es un cobro de demostración (un centavo); null en un cobro normal. */
+    cobroRealCentavos: cobro.cobro_real_centavos,
     medio: cobro.medio,
     estado: estadoDelCobro(cobro, ahora),
     peyId: cobro.pey_id,
@@ -51,9 +54,11 @@ export function cobroVisible(cobro: FilaCobro, ahora = new Date()) {
 export async function reciboDelCobro(db: D1Database, cobro: FilaCobro, opciones: { rastreoCompleto: boolean }) {
   if (!cobro.transaction_id) return null;
   const pago = await db
-    .prepare("SELECT monto_centavos, medio, clave_rastreo, banco, fecha_pago, origen FROM pagos WHERE transaction_id = ?")
+    .prepare(
+      "SELECT monto_centavos, COALESCE(cobrado_centavos, monto_centavos) AS cobrado_centavos, medio, clave_rastreo, banco, fecha_pago, origen FROM pagos WHERE transaction_id = ?",
+    )
     .bind(cobro.transaction_id)
-    .first<{ monto_centavos: number; medio: string; clave_rastreo: string | null; banco: string | null; fecha_pago: string; origen: string }>();
+    .first<{ monto_centavos: number; cobrado_centavos: number; medio: string; clave_rastreo: string | null; banco: string | null; fecha_pago: string; origen: string }>();
   if (!pago) return null;
   const { results } = await db
     .prepare(
@@ -65,7 +70,10 @@ export async function reciboDelCobro(db: D1Database, cobro: FilaCobro, opciones:
     .bind(cobro.transaction_id)
     .all<{ numero: number; montoCentavos: number; liquida: number; restaCentavos: number }>();
   return {
+    /** Lo registrado (lo que se aplicó a las cuotas). */
     montoCentavos: pago.monto_centavos,
+    /** Lo que llegó de verdad del banco; en un cobro de demostración, un centavo. */
+    cobradoCentavos: pago.cobrado_centavos,
     medio: pago.medio,
     claveRastreo: opciones.rastreoCompleto ? pago.clave_rastreo : enmascararRastreo(pago.clave_rastreo),
     banco: pago.banco,
@@ -99,7 +107,12 @@ function peyNoLoCreo(error: unknown): boolean {
 }
 
 /**
- * Crea un cobro en pey y lo guarda. Un QR pendiente por el mismo crédito y monto se reutiliza mientras siga vigente.
+ * Crea un cobro en pey y lo guarda. Un QR pendiente por el mismo crédito y monto se reutiliza mientras siga vigente,
+ * solo si es del mismo tipo: real o simulado (al configurar pey no se reutiliza un QR simulado) y con el mismo cobro
+ * real (uno de demostración no se reutiliza como cobro completo, ni al revés).
+ *
+ * Cobro de demostración (`COBRO_DEMO_CENTAVOS`): a pey se le pide ese monto (un centavo) y el cobro guarda el monto
+ * que se muestra; cuando llega el pago, la conciliación lo registra por el monto del cobro.
  *
  * El cobro se guarda ANTES de llamar a pey, con su id y su folio. Si pey lo crea pero su respuesta se pierde (por
  * ejemplo, se agota el tiempo de espera), el renglón sigue ahí: cuando el acreditado pague, el aviso trae ese folio
@@ -107,12 +120,14 @@ function peyNoLoCreo(error: unknown): boolean {
  * Lanza ErrorPey (o el error de red) si pey no responde bien.
  */
 export async function crearCobro(env: Env, solicitud: SolicitudCobro, gestorId: string | null, ahora = new Date()): Promise<{ cobro: FilaCobro; reutilizado: boolean }> {
+  const demo = cobroDemo(env);
+  const cobroReal = demo > 0 ? demo : null;
   if (solicitud.medio === "qr") {
     const vigente = await env.DB.prepare(
       `SELECT * FROM cobros WHERE credito_id = ? AND monto_centavos = ? AND medio = 'qr' AND estado = 'pendiente' AND qr_string IS NOT NULL
-         AND vence_en > ? ORDER BY creado_en DESC LIMIT 1`,
+         AND vence_en > ? AND simulado = ? AND cobro_real_centavos IS ? ORDER BY creado_en DESC LIMIT 1`,
     )
-      .bind(solicitud.creditoId, solicitud.montoCentavos, new Date(ahora.getTime() + MARGEN_REUSO_MS).toISOString())
+      .bind(solicitud.creditoId, solicitud.montoCentavos, new Date(ahora.getTime() + MARGEN_REUSO_MS).toISOString(), peyConfigurado(env) ? 0 : 1, cobroReal)
       .first<FilaCobro>();
     if (vigente) return { cobro: vigente, reutilizado: true };
   }
@@ -123,6 +138,7 @@ export async function crearCobro(env: Env, solicitud: SolicitudCobro, gestorId: 
     token: generarToken(),
     credito_id: solicitud.creditoId,
     monto_centavos: solicitud.montoCentavos,
+    cobro_real_centavos: cobroReal,
     medio: solicitud.medio,
     estado: "pendiente",
     pey_id: null,
@@ -136,14 +152,27 @@ export async function crearCobro(env: Env, solicitud: SolicitudCobro, gestorId: 
     transaction_id: null,
   };
   await env.DB.prepare(
-    `INSERT INTO cobros (id, folio, token, credito_id, monto_centavos, medio, estado, telefono_fin, gestor_id, simulado, creado_en, vence_en)
-     VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, 0, ?, ?)`,
+    `INSERT INTO cobros (id, folio, token, credito_id, monto_centavos, cobro_real_centavos, medio, estado, telefono_fin, gestor_id, simulado, creado_en, vence_en)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, 0, ?, ?)`,
   )
-    .bind(cobro.id, cobro.folio, cobro.token, cobro.credito_id, cobro.monto_centavos, cobro.medio, cobro.telefono_fin, cobro.gestor_id, cobro.creado_en, cobro.vence_en)
+    .bind(
+      cobro.id,
+      cobro.folio,
+      cobro.token,
+      cobro.credito_id,
+      cobro.monto_centavos,
+      cobro.cobro_real_centavos,
+      cobro.medio,
+      cobro.telefono_fin,
+      cobro.gestor_id,
+      cobro.creado_en,
+      cobro.vence_en,
+    )
     .run();
 
   const datos = {
-    montoCentavos: cobro.monto_centavos,
+    // A pey se le pide lo que se cobra de verdad: en un cobro de demostración, un centavo.
+    montoCentavos: cobro.cobro_real_centavos ?? cobro.monto_centavos,
     concepto: concepto(cobro.credito_id),
     expiracionSeg: VIGENCIA_SEG,
     folio: cobro.folio,
@@ -174,9 +203,12 @@ export interface FilaQrFijo {
   credito_id: string;
   pey_id: string | null;
   qr_string: string | null;
+  /** Lo que cobra pey por cada pago a este QR. */
   monto_centavos: number;
   folio: number;
   simulado: number;
+  /** 1 = cada pago por exactamente monto_centavos se registra como lo que falta de la cuota actual (demostración). */
+  representa: number;
   creado_en: string;
 }
 
@@ -186,20 +218,39 @@ const RECLAMO_VIEJO_MS = 60_000;
 /**
  * QR fijo de un crédito: no vence y acepta muchos pagos (el "tarjetón"). Se crea en pey una sola vez, aunque lleguen
  * varias solicitudes a la vez. Regresa null si otra solicitud lo está creando en este momento.
+ *
+ * `montoCentavos` es lo que cobra pey por cada pago. Un QR fijo guardado se reemplaza si ya no corresponde: si se creó
+ * en simulación y ahora hay cuenta de pey (o al revés), o si cobra otro monto (por ejemplo, la cuota completa cuando
+ * ahora la demo cobra un centavo). `representa` marca si cada pago se registra como la cuota actual.
  */
-export async function asegurarQrFijo(env: Env, creditoId: string, montoCentavos: number, ahora = new Date()): Promise<FilaQrFijo | null> {
+export async function asegurarQrFijo(
+  env: Env,
+  creditoId: string,
+  montoCentavos: number,
+  opciones: { representa: boolean },
+  ahora = new Date(),
+): Promise<FilaQrFijo | null> {
   const leer = () => env.DB.prepare("SELECT * FROM qr_fijos WHERE credito_id = ?").bind(creditoId).first<FilaQrFijo>();
+  const representa = opciones.representa ? 1 : 0;
   const actual = await leer();
-  if (actual?.pey_id) return actual;
-  if (actual && ahora.getTime() - Date.parse(actual.creado_en) > RECLAMO_VIEJO_MS) {
+  if (actual?.pey_id) {
+    const mismoTipo = (actual.simulado === 1) === !peyConfigurado(env);
+    if (mismoTipo && actual.monto_centavos === montoCentavos) {
+      if (actual.representa === representa) return actual;
+      await env.DB.prepare("UPDATE qr_fijos SET representa = ? WHERE credito_id = ?").bind(representa, creditoId).run();
+      return { ...actual, representa };
+    }
+    // Ya no corresponde: se borra (solo si sigue siendo el mismo que se leyó) y se crea otro abajo.
+    await env.DB.prepare("DELETE FROM qr_fijos WHERE credito_id = ? AND pey_id = ?").bind(creditoId, actual.pey_id).run();
+  } else if (actual && ahora.getTime() - Date.parse(actual.creado_en) > RECLAMO_VIEJO_MS) {
     await env.DB.prepare("DELETE FROM qr_fijos WHERE credito_id = ? AND pey_id IS NULL").bind(creditoId).run();
   }
 
   const folio = await folioLibre(env.DB);
   const reclamo = await env.DB.prepare(
-    "INSERT INTO qr_fijos (credito_id, pey_id, qr_string, monto_centavos, folio, simulado, creado_en) VALUES (?, NULL, NULL, ?, ?, 0, ?) ON CONFLICT (credito_id) DO NOTHING",
+    "INSERT INTO qr_fijos (credito_id, pey_id, qr_string, monto_centavos, folio, simulado, representa, creado_en) VALUES (?, NULL, NULL, ?, ?, 0, ?, ?) ON CONFLICT (credito_id) DO NOTHING",
   )
-    .bind(creditoId, montoCentavos, folio, ahora.toISOString())
+    .bind(creditoId, montoCentavos, folio, representa, ahora.toISOString())
     .run();
   if (reclamo.meta.changes !== 1) return (await leer())?.pey_id ? leer() : null;
 

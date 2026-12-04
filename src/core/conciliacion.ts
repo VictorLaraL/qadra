@@ -48,6 +48,27 @@ export function planAplicacion(cuotas: Cuota[], montoCentavos: number): PlanApli
   return plan;
 }
 
+/**
+ * Cobro de demostración: el banco cobra un monto chico (`realCentavos`, un centavo) y el cobro dice otro monto.
+ * Un pago que llega por exactamente el cobro real se registra por `registrarCentavos`; cualquier otro monto se registra
+ * tal como llegó, porque no corresponde al cobro de demostración.
+ */
+export interface Traduccion {
+  realCentavos: number;
+  registrarCentavos: number;
+}
+
+export function montoARegistrar(cobradoCentavos: number, traduccion: Traduccion | null): number {
+  if (!traduccion || cobradoCentavos !== traduccion.realCentavos || traduccion.registrarCentavos <= 0) return cobradoCentavos;
+  return traduccion.registrarCentavos;
+}
+
+/** Lo que falta de la primera cuota con saldo; 0 si el crédito ya no debe nada. */
+export function pendienteDeLaCuotaActual(cuotas: Cuota[]): number {
+  const actual = cuotas.filter((c) => c.pagadoCentavos < c.montoCentavos).sort((a, b) => a.numero - b.numero)[0];
+  return actual ? actual.montoCentavos - actual.pagadoCentavos : 0;
+}
+
 export type Situacion = "al-corriente" | "vence-hoy" | "atrasado" | "liquidado";
 
 export interface EstadoCredito {

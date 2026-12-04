@@ -1,0 +1,50 @@
+# Qadra — cobro real de un centavo registrado por el monto del cobro
+
+Objetivo: en toda la demo, cada QR o cobro al celular cobra $0.01 real y Qadra registra el pago por el monto mostrado.
+Rama: `feat/demo-hackaton` · Entrega: igual que la demo (`main` avanza solo si el usuario lo pide) · Pruebas:
+`node --test` y e2e contra `wrangler dev`.
+
+## Specs
+
+- **S1. Un centavo en toda la demo.** "lo que buscamos hoy es que en toda la demo todos los QR que salgan solo cobren
+  0.01 pesos aunque diga que esta cobrando 360 pesos por ejemplo". Alcance: QR del gestor, cobro al celular, QR fijo
+  de la landing y QR fijo de un crédito; también en simulación, para que la demo se vea igual.
+- **S2. Traducción y transparencia.** "y es importante mencionarlo, que el cobro es de 0.01 una vez efectuado el sistema
+  lo registra y traduce como si de verdad hubiera cobrado otra cantidad." Cada pantalla que muestra un cobro o un pago
+  dice que el cobro real es de $0.01 y por cuánto se registró.
+- **S3. QR CoDi reales.** "veo que aun no aaprecen los qr de codi que nos hace falta?" Responder qué falta y quitar lo
+  que en el código impediría verlos al configurar pey.
+- Supuestos (no los pidió el usuario; se anotan para confirmarlos):
+  - A1. Se activa con la variable `COBRO_DEMO_CENTAVOS="1"`, que reemplaza el tope `TOPE_DEMO_CENTAVOS`.
+  - A2. Un pago se traduce solo si identifica un cobro (o el QR fijo) y su monto es exactamente el cobro real; si no
+    (otro monto, transferencia sin referencia, pagos de ejemplo), se registra lo que de verdad llegó.
+  - A3. El QR fijo de la landing registra cada pago como lo que falta de la cuota actual del crédito de ejemplo.
+  - A4. El cuadre contra pey compara lo cobrado de verdad (centavos contra centavos).
+  - A5. El crédito de ejemplo de la landing tiene más cuotas para que los pagos del día no lo liquiden.
+
+## Tasks
+
+| ID | Specs | Ruta | Estado | Commit / evidencia |
+|---|---|---|---|---|
+| T1 | S1, S2, S3 | inline | hecho | RED: `montoARegistrar` inexistente (3) y cobros/QR fijo (5); GREEN 112/112 unitarias, 33/33 e2e, `tsc` limpio. Ajustadas con motivo: el cuadre ahora espera el centavo real, `/api/estado` dice `cobroDemoCentavos`, se quitó la prueba del tope |
+| T2 | S2 | inline | pendiente | |
+| T3 | S2, S3 | inline | pendiente | |
+
+- **T1** Servidor: regla `montoARegistrar` con pruebas; migración 0003 (`cobros.cobro_real_centavos`,
+  `qr_fijos.representa`, `pagos.cobrado_centavos`); cobros y QR fijos por el monto real; conciliación que traduce;
+  simulación, cuadre, recibos, eventos y exportación con lo cobrado; QR simulados que no se reutilizan al configurar
+  pey. Risk: item 1 (migración de la base de producción) → commit propio.
+- **T2** Pantallas: app del gestor, portal, página de pago y landing dicen el cobro real y lo registrado.
+- **T3** Documentos (README, `docs/entrega.md`), despliegue y respuesta de qué falta para los QR reales.
+
+Rutas: todo inline. No hay unidades independientes: las pantallas dependen de los campos nuevos del servidor.
+
+## Log
+
+- **L1 (2026-12-04):** "vale para que la demo funcione que hace falta? lo que buscamos hoy es que en toda la demo todos
+  los QR que salgan solo cobren 0.01 pesos aunque diga que esta cobrando 360 pesos por ejemplo,  y es importante
+  mencionarlo, que el cobro es de 0.01 una vez efectuado el sistema lo registra y traduce como si de verdad hubiera
+  cobrado otra cantidad. veo que aun no aaprecen los qr de codi que nos hace falta?"
+- **L2 Hallazgos:** el Worker no tiene ningún secreto (`wrangler secret list` → `[]`): corre en simulación y los QR son
+  simulados. Además `asegurarQrFijo` regresa el QR fijo guardado aunque sea simulado, y `crearCobro` reutiliza un QR
+  pendiente sin mirar si era simulado: al configurar `PEY_API_KEY`, la landing seguiría mostrando el QR SIMULADO.

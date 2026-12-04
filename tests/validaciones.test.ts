@@ -9,7 +9,7 @@ import {
   validarGestion,
 } from "../src/core/validaciones.ts";
 
-const LIMITES = { saldoCentavos: 125_000, topeCentavos: 0 };
+const LIMITES = { saldoCentavos: 125_000 };
 const HOY = "2026-11-25";
 
 test("un cobro por QR válido regresa sus datos limpios", () => {
@@ -38,14 +38,6 @@ test("el monto debe ser un entero de centavos mayor que cero y no pasar del sald
   assert.equal(deMas.ok, false);
   assert.match(deMas.ok ? "" : deMas.error, /saldo del crédito \(\$1,250\.00\)/);
   assert.equal(con(125_000).ok, true);
-});
-
-test("con tope de demo, un cobro real no puede pasar de ese tope", () => {
-  const limites = { saldoCentavos: 125_000, topeCentavos: 100 };
-  assert.equal(validarCobro({ creditoId: "004512", montoCentavos: 100, medio: "qr" }, limites).ok, true);
-  const r = validarCobro({ creditoId: "004512", montoCentavos: 101, medio: "qr" }, limites);
-  assert.equal(r.ok, false);
-  assert.match(r.ok ? "" : r.error, /tope de \$1\.00/);
 });
 
 test("un cobro con crédito, medio o cuerpo inválidos se rechaza", () => {

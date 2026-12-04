@@ -29,7 +29,7 @@ export interface PagoPorSimular {
   montoCentavos: number;
 }
 
-/** El pago que corresponde a un cobro: mismo medio, misma referencia y mismo monto. */
+/** El pago que corresponde a un cobro: mismo medio, misma referencia y lo que el banco cobra de verdad (un centavo en la demo). */
 export function pagoDelCobro(cobro: FilaCobro): PagoPorSimular {
   return {
     tipo: cobro.medio === "push" ? "pn" : "qr",
@@ -37,7 +37,7 @@ export function pagoDelCobro(cobro: FilaCobro): PagoPorSimular {
     folio: cobro.folio,
     cobroId: cobro.id,
     creditoId: cobro.credito_id,
-    montoCentavos: cobro.monto_centavos,
+    montoCentavos: cobro.cobro_real_centavos ?? cobro.monto_centavos,
   };
 }
 
